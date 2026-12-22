@@ -956,7 +956,62 @@ impl AppState {
     }
     fn mouse(&mut self, m: crossterm::event::MouseEvent) -> Option<Effect> {
         use crossterm::event::{MouseButton, MouseEventKind};
-        if self.dialog.is_some() || self.peek.is_some() {
+        if self.peek.is_some() {
+            return None;
+        }
+        if self.dialog.is_some() {
+            match m.kind {
+                MouseEventKind::Down(MouseButton::Left) => {
+                    match crate::ui::dialog::hit_test(self, m.column, m.row)? {
+                        crate::ui::dialog::DialogClick::Key(key) => {
+                            return self.key(KeyChord {
+                                ctrl: false,
+                                alt: false,
+                                shift: false,
+                                key,
+                            });
+                        }
+                        crate::ui::dialog::DialogClick::MenuRow(idx) => {
+                            if let Some(Dialog::Help(menu) | Dialog::Palette(menu)) =
+                                self.dialog.as_mut()
+                            {
+                                menu.selected = idx;
+                            }
+                            return self.key(KeyChord {
+                                ctrl: false,
+                                alt: false,
+                                shift: false,
+                                key: Key::Enter,
+                            });
+                        }
+                    }
+                }
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                    let key = if matches!(m.kind, MouseEventKind::ScrollUp) {
+                        Key::Up
+                    } else {
+                        Key::Down
+                    };
+                    if matches!(
+                        self.dialog,
+                        Some(
+                            Dialog::Help(_)
+                                | Dialog::Palette(_)
+                                | Dialog::History(_)
+                                | Dialog::Connect(_)
+                                | Dialog::Find(_)
+                        )
+                    ) {
+                        return self.key(KeyChord {
+                            ctrl: false,
+                            alt: false,
+                            shift: false,
+                            key,
+                        });
+                    }
+                }
+                _ => (),
+            }
             return None;
         }
         let col = usize::from(m.column);

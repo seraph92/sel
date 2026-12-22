@@ -1,6 +1,258 @@
 use super::{cmdline, put};
-use crate::{app::AppState, app::Dialog, text::*};
+use crate::{app::AppState, app::Dialog, input::chord::Key, text::*};
 use ratatui::Frame;
+
+pub enum DialogClick {
+    Key(Key),
+    MenuRow(usize),
+}
+
+/// 대화상자의 버튼/항목 클릭 좌표를 판정한다.
+pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
+    let d = state.dialog.as_ref()?;
+    let screen_w = state.width as u16;
+    let screen_h = (state.rows + 6) as u16;
+    if screen_w < 60 || screen_h < 12 {
+        return None;
+    }
+    let w = (screen_w - 4).min(60);
+    let x = (screen_w - w) / 2;
+    if col < x || col >= x + w {
+        return None;
+    }
+    let rel_x = usize::from(col - x);
+
+    // Help / Palette 메뉴 목록 클릭
+    if matches!(d, Dialog::Help(_) | Dialog::Palette(_)) {
+        let rows = crate::app::Menu::page_rows(screen_h.into());
+        let h = rows as u16 + 3;
+        let y = (screen_h - h) / 2;
+        if row >= y + 2 && row < y + h - 1 {
+            let menu = d.menu();
+            let list = menu.actions();
+            let first = menu
+                .first_visible(rows)
+                .min(list.len().saturating_sub(rows));
+            let idx = first + usize::from(row - (y + 2));
+            if idx < list.len() {
+                return Some(DialogClick::MenuRow(idx));
+            }
+        }
+        return None;
+    }
+
+    // Profile / Language 선택 대화상자 클릭
+    if let Dialog::Profile(menu) = d {
+        let h = 12u16.min(screen_h);
+        let y = (screen_h - h) / 2;
+        let i = row.checked_sub(y)?;
+        if i >= h {
+            return None;
+        }
+        if menu.language.is_some() {
+            return match i {
+                3 => Some(DialogClick::Key(Key::Char('1'))),
+                4 => Some(DialogClick::Key(Key::Char('2'))),
+                8 => Some(DialogClick::Key(Key::Enter)),
+                9 => Some(DialogClick::Key(Key::Esc)),
+                _ => None,
+            };
+        }
+        return match i {
+            1 => Some(DialogClick::Key(Key::Char('l'))),
+            2..=6 => {
+                let idx = usize::from(i - 2);
+                if idx < menu.items.len() {
+                    Some(DialogClick::Key(Key::Char((b'1' + idx as u8) as char)))
+                } else {
+                    None
+                }
+            }
+            8 => Some(DialogClick::Key(Key::Enter)),
+            9 => Some(DialogClick::Key(Key::Char('s'))),
+            10 => Some(DialogClick::Key(Key::Esc)),
+            _ => None,
+        };
+    }
+
+    let (row_count, btn_kind) = match d {
+        Dialog::Confirm {
+            lines, decision, ..
+        } => {
+            let (yes_l, no_l) = if matches!(decision, crate::app::jobs::Decision::EditSave) {
+                (
+                    crate::i18n::pick("저장", "Save"),
+                    crate::i18n::pick("버리기", "Discard"),
+                )
+            } else {
+                (
+                    crate::i18n::pick("예", "Yes"),
+                    crate::i18n::pick("아니오", "No"),
+                )
+            };
+            (
+                lines.len() + 1,
+                HitKind::TwoChoice(yes_l, no_l, Key::Char('y'), Key::Char('n')),
+            )
+        }
+        Dialog::Input {
+            action, sources, ..
+        } => {
+            let mut n = 1usize; // 입력줄
+            if matches!(
+                action,
+                crate::action::Action::Copy | crate::action::Action::Move
+            ) {
+                n += 1 + sources.len().min(5);
+            }
+            n += 1; // Enter 확인  Esc 취소
+            let ok = crate::i18n::pick("Enter 확인", "Enter OK");
+            let cancel = crate::i18n::pick("Esc 취소", "Esc cancel");
+            (n, HitKind::TwoChoice(ok, cancel, Key::Enter, Key::Esc))
+        }
+        Dialog::Progress => (4, HitKind::Single(Key::Esc)),
+        Dialog::Error { lines, waiting, .. } => {
+            if *waiting {
+                let labels = [
+                    crate::i18n::pick("재시도", "Retry"),
+                    crate::i18n::pick("건너뛰기", "Skip"),
+                    crate::i18n::pick("모두 건너뛰기", "Skip all"),
+                    crate::i18n::pick("중단", "Abort"),
+                ];
+                let line = buttons(&labels, 0);
+                (lines.len() + 1, HitKind::WrappedButtons(vec![line], 4))
+            } else {
+                (lines.len() + 1, HitKind::Single(Key::Enter))
+            }
+        }
+        Dialog::Conflict { lines, selected } => {
+            let labels = [
+                crate::i18n::pick("덮어쓰기", "Overwrite"),
+                crate::i18n::pick("건너뛰기", "Skip"),
+                crate::i18n::pick("이름변경", "Rename"),
+                crate::i18n::pick("모두 덮어쓰기", "Overwrite all"),
+                crate::i18n::pick("모두 건너뛰기", "Skip all"),
+                crate::i18n::pick("취소", "Cancel"),
+            ];
+            let b = buttons(&labels, *selected);
+            let wrapped = wrap(&b, (w - 2).into());
+            let wlen = wrapped.len();
+            (lines.len() + wlen, HitKind::WrappedButtons(wrapped, 6))
+        }
+        Dialog::AskPass(a) => {
+            use crate::sftp::askpass::AskKind;
+            let mut n = 0usize;
+            for l in a.prompt.trim_end().split('\n') {
+                n += wrap(&sanitize_display(l), (w - 2).into()).len();
+            }
+            n += 1;
+            match a.kind {
+                AskKind::Secret => {
+                    n += 2;
+                    let ok = crate::i18n::pick("Enter 확인", "Enter OK");
+                    let cancel = crate::i18n::pick("Esc 취소(접속 중단)", "Esc cancel connection");
+                    (n, HitKind::TwoChoice(ok, cancel, Key::Enter, Key::Esc))
+                }
+                AskKind::YesNo => {
+                    n += 2;
+                    let yes_l = crate::i18n::pick("예", "Yes");
+                    let no_l = crate::i18n::pick("아니오", "No");
+                    (
+                        n,
+                        HitKind::TwoChoiceRowAbove(yes_l, no_l, Key::Char('y'), Key::Char('n')),
+                    )
+                }
+                AskKind::Info => {
+                    n += 1;
+                    let ok = crate::i18n::pick("Enter 계속", "Enter continue");
+                    let cancel = crate::i18n::pick("Esc 취소(접속 중단)", "Esc cancel connection");
+                    (n, HitKind::TwoChoice(ok, cancel, Key::Enter, Key::Esc))
+                }
+            }
+        }
+        _ => return None,
+    };
+
+    let h = (row_count as u16 + 1).min(screen_h - 1);
+    let y = (screen_h - h) / 2;
+    let last_y = y + h - 1;
+
+    match btn_kind {
+        HitKind::Single(key) => (row == last_y).then_some(DialogClick::Key(key)),
+        HitKind::TwoChoice(left, right, left_key, right_key) => {
+            if row != last_y {
+                return None;
+            }
+            let left_end = display_width(left) + 2;
+            let right_start = left_end + 1;
+            let right_end = right_start + display_width(right) + 2;
+            if rel_x <= left_end {
+                Some(DialogClick::Key(left_key))
+            } else if rel_x >= right_start && rel_x <= right_end {
+                Some(DialogClick::Key(right_key))
+            } else {
+                None
+            }
+        }
+        HitKind::TwoChoiceRowAbove(left, right, left_key, right_key) => {
+            if row != last_y.saturating_sub(1) {
+                return None;
+            }
+            let left_end = display_width(left) + 2;
+            let right_start = left_end + 1;
+            let right_end = right_start + display_width(right) + 2;
+            if rel_x <= left_end {
+                Some(DialogClick::Key(left_key))
+            } else if rel_x >= right_start && rel_x <= right_end {
+                Some(DialogClick::Key(right_key))
+            } else {
+                None
+            }
+        }
+        HitKind::WrappedButtons(wrapped, count) => {
+            let start_y = y + h - wrapped.len() as u16;
+            if row < start_y || row >= y + h {
+                return None;
+            }
+            let line = &wrapped[usize::from(row - start_y)];
+            // 각 줄에서 `1`..`count` 숫자가 포함된 버튼 토큰의 표시 폭 범위를 계산한다.
+            for n in 1..=count {
+                let needle = n.to_string();
+                let mut search = 0usize;
+                while let Some(pos) = line[search..].find(&needle) {
+                    let abs = search + pos;
+                    let before = abs
+                        .checked_sub(1)
+                        .and_then(|_| line[..abs].chars().next_back());
+                    if matches!(before, Some('[' | ' ') | None) {
+                        let start_col = display_width(&line[..abs.saturating_sub(1)]);
+                        // 다음 버튼 번호나 줄 끝까지를 이 버튼 범위로 본다.
+                        let rest = &line[abs..];
+                        let end_rel = rest
+                            .find(']')
+                            .map(|p| p + 1)
+                            .or_else(|| rest.find("  "))
+                            .unwrap_or(rest.len());
+                        let end_col = display_width(&line[..abs + end_rel]);
+                        if rel_x >= start_col && rel_x <= end_col {
+                            return Some(DialogClick::Key(Key::Char((b'0' + n as u8) as char)));
+                        }
+                        break;
+                    }
+                    search = abs + 1;
+                }
+            }
+            None
+        }
+    }
+}
+
+enum HitKind {
+    Single(Key),
+    TwoChoice(&'static str, &'static str, Key, Key),
+    TwoChoiceRowAbove(&'static str, &'static str, Key, Key),
+    WrappedButtons(Vec<String>, usize),
+}
 pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
     if let Dialog::Find(d) = d {
         return super::find::draw(f, d, &state.theme);

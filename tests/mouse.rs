@@ -138,3 +138,90 @@ fn click_hint_bar_triggers_action_and_ignores_in_dialog() {
     );
     assert_eq!(s.active, 0);
 }
+
+#[test]
+fn click_confirm_and_input_dialog_buttons() {
+    use sel::action::Action;
+    use sel::app::CmdLine;
+    use sel::app::jobs::Decision;
+    use sel::ops::{JobKind, JobSpec, JobVfs};
+    use sel::vfs::VfsRef;
+
+    let mut s = state();
+    // 100x20 화면에서 w=60, x=20
+    // Confirm (lines 1개 + 버튼 1줄 = 2줄, h=3, y=(20-3)/2=8, 버튼줄=10)
+    s.dialog = Some(Dialog::Confirm {
+        lines: vec!["삭제하시겠습니까?".into()],
+        yes: false,
+        decision: Decision::Run(
+            JobSpec {
+                kind: JobKind::Delete,
+                sources: vec![PathBuf::from("/left/file_b")],
+                dest: None,
+            },
+            JobVfs {
+                src: VfsRef::local(),
+                dst: VfsRef::local(),
+            },
+        ),
+    });
+    // [아니오] 클릭 → 닫힘
+    let eff = update(
+        &mut s,
+        mouse(MouseEventKind::Down(MouseButton::Left), 28, 10),
+    );
+    assert!(s.dialog.is_none());
+    assert!(eff.is_empty());
+
+    // [예] 클릭 → 삭제 작업 시작
+    s.dialog = Some(Dialog::Confirm {
+        lines: vec!["삭제하시겠습니까?".into()],
+        yes: false,
+        decision: Decision::Run(
+            JobSpec {
+                kind: JobKind::Delete,
+                sources: vec![PathBuf::from("/left/file_b")],
+                dest: None,
+            },
+            JobVfs {
+                src: VfsRef::local(),
+                dst: VfsRef::local(),
+            },
+        ),
+    });
+    let eff = update(
+        &mut s,
+        mouse(MouseEventKind::Down(MouseButton::Left), 22, 10),
+    );
+    assert!(eff.iter().any(|e| matches!(e, Effect::StartJob(_))));
+
+    // MkDir Input (입력줄 1 + 안내줄 1 = 2줄, h=3, y=8, 안내줄=10)
+    s.dialog = Some(Dialog::Input {
+        action: Action::MkDir,
+        sources: vec![],
+        line: CmdLine {
+            text: "new_folder".into(),
+            cursor: 10,
+        },
+        conflict: false,
+    });
+    // "Esc 취소" 클릭 → 취소
+    let eff = update(
+        &mut s,
+        mouse(MouseEventKind::Down(MouseButton::Left), 35, 10),
+    );
+    assert!(s.dialog.is_none());
+    assert!(eff.is_empty());
+
+    // Error [확인] 클릭 → 닫힘
+    s.dialog = Some(Dialog::Error {
+        lines: vec!["오류 발생".into()],
+        selected: 0,
+        waiting: false,
+    });
+    update(
+        &mut s,
+        mouse(MouseEventKind::Down(MouseButton::Left), 22, 10),
+    );
+    assert!(s.dialog.is_none());
+}
