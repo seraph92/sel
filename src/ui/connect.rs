@@ -48,8 +48,8 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
                 w,
                 &crate::localized!(
                     format,
-                    " 즐겨찾기 {} · 최근 {}  ↑↓ 선택  Enter 재연결",
-                    " {} bookmarks · {} recent  ↑↓ select  Enter reconnect",
+                    " 즐겨찾기 {} · 최근 {}  ↑↓ 선택  Enter 접속  Ctrl+B 즐겨찾기 추가",
+                    " {} bookmarks · {} recent  ↑↓ select  Enter connect  Ctrl+B bookmark",
                     bookmark_count,
                     recent_count
                 ),

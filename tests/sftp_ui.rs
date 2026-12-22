@@ -208,6 +208,27 @@ fn recent_hosts_persist_and_reconnect() {
     key(&mut s2, KeyCode::Down);
     let eff = key(&mut s2, KeyCode::Enter);
     assert!(eff.iter().any(|e| matches!(e, Effect::Connect { .. })));
+
+    // Ctrl+B로 최근 접속 항목을 즐겨찾기에 바로 추가하고 설정 파일에 저장
+    let cfg = dir.path().join("config.toml");
+    s2.config_path = Some(cfg.clone());
+    press(&mut s2, KeyCode::Char('c'), M::ALT);
+    press(&mut s2, KeyCode::Char('b'), M::CONTROL);
+    assert_eq!(s2.config.bookmarks.len(), 1);
+    assert_eq!(
+        s2.config.bookmarks[0].target.display(),
+        "dev@example.com:2222"
+    );
+    let saved = std::fs::read_to_string(&cfg).unwrap();
+    assert!(saved.contains("[[remote.bookmarks]]"));
+    assert!(saved.contains("dev@example.com:2222"));
+    assert!(saved.contains("path = \"/srv\""));
+    // 즐겨찾기와 중복된 최근 항목은 목록에서 중복 표시하지 않는다.
+    assert_eq!(s2.connect_entries("").len(), 1);
+    assert!(matches!(
+        s2.connect_entries("")[0],
+        sel::app::ConnectEntry::Bookmark(0)
+    ));
 }
 
 #[test]

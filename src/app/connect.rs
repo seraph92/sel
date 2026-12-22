@@ -29,7 +29,110 @@ fn format_target(t: &Target) -> String {
             .unwrap_or_default()
     )
 }
+fn toml_escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
+}
 impl AppState {
+    fn save_bookmark(&mut self, name: &str, target: &Target) -> Result<(), String> {
+        let Some(path) = self.config_path.clone() else {
+            return Err(crate::i18n::pick(
+                "설정 파일 경로를 알 수 없어 저장하지 못했습니다",
+                "Config path unavailable; bookmark not saved",
+            )
+            .into());
+        };
+        if let Some(dir) = path.parent()
+            && !dir.exists()
+        {
+            std::fs::create_dir_all(dir).map_err(|e| crate::error::describe(&e))?;
+        }
+        let mut block = format!(
+            "\n[[remote.bookmarks]]\nname = \"{}\"\ntarget = \"{}\"\n",
+            toml_escape(name),
+            toml_escape(&target.display()),
+        );
+        if let Some(p) = &target.path {
+            block.push_str(&format!(
+                "path = \"{}\"\n",
+                toml_escape(&p.to_string_lossy())
+            ));
+        }
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|e| crate::error::describe(&e))?;
+        f.write_all(block.as_bytes())
+            .map_err(|e| crate::error::describe(&e))
+    }
+    fn add_bookmark_from_dialog(&mut self, q: &str, chosen: Option<ConnectEntry>, picked: bool) {
+        let input = Target::parse(q.trim());
+        let target = if let Some(ConnectEntry::Recent(host)) = &chosen
+            && (picked || input.is_err())
+        {
+            Target::parse(host)
+        } else if let Ok(t) = input {
+            Ok(t)
+        } else if matches!(chosen, Some(ConnectEntry::Bookmark(_))) {
+            self.message(
+                crate::i18n::pick("이미 즐겨찾기에 등록된 항목입니다", "Already in bookmarks")
+                    .into(),
+            );
+            return;
+        } else {
+            self.message(
+                crate::i18n::pick(
+                    "즐겨찾기에 추가할 대상을 입력하거나 선택하세요",
+                    "Enter or select a target to bookmark",
+                )
+                .into(),
+            );
+            return;
+        };
+        let target = match target {
+            Ok(t) => t,
+            Err(e) => {
+                self.invalid_target(e);
+                return;
+            }
+        };
+        let key = format_target(&target);
+        if self
+            .config
+            .bookmarks
+            .iter()
+            .any(|b| format_target(&b.target) == key)
+        {
+            self.message(
+                crate::i18n::pick("이미 즐겨찾기에 등록된 항목입니다", "Already in bookmarks")
+                    .into(),
+            );
+            return;
+        }
+        let name = target.display();
+        self.config.bookmarks.push(crate::config::Bookmark {
+            name: name.clone(),
+            target: target.clone(),
+            identity: None,
+        });
+        match self.save_bookmark(&name, &target) {
+            Ok(()) => self.message(crate::localized!(
+                format,
+                "즐겨찾기에 추가했습니다: {key}",
+                "Added bookmark: {key}"
+            )),
+            Err(err) => self.message(crate::localized!(
+                format,
+                "즐겨찾기 저장 실패(이번 실행에만 적용): {err}",
+                "Failed to save bookmark (session only): {err}"
+            )),
+        }
+        if let Some(Dialog::Connect(menu)) = &mut self.dialog {
+            menu.selected = 0;
+            menu.picked = false;
+        }
+    }
     pub fn set_recent_hosts_path(&mut self, path: Option<PathBuf>) {
         if let Some(p) = &path
             && let Ok(raw) = std::fs::read_to_string(p)
@@ -120,6 +223,17 @@ impl AppState {
         Some(self.panels[index].connect(index, spec))
     }
     pub(super) fn connect_key(&mut self, k: KeyChord) -> Option<Effect> {
+        if k.ctrl && !k.alt && k.key == Key::Char('b') {
+            let (q, selected, picked) = match &self.dialog {
+                Some(Dialog::Connect(menu)) => {
+                    (menu.query.text.clone(), menu.selected, menu.picked)
+                }
+                _ => return None,
+            };
+            let chosen = self.connect_entries(&q).get(selected).cloned();
+            self.add_bookmark_from_dialog(&q, chosen, picked);
+            return None;
+        }
         if k.ctrl || k.alt {
             return None;
         }
