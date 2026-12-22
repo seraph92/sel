@@ -1082,6 +1082,28 @@ impl AppState {
             }
             return None;
         }
+        if let Some(v) = &mut self.viewer {
+            if matches!(
+                m.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            ) {
+                let key = if matches!(m.kind, MouseEventKind::ScrollUp) {
+                    Key::Up
+                } else {
+                    Key::Down
+                };
+                let chord = KeyChord {
+                    ctrl: false,
+                    alt: false,
+                    shift: false,
+                    key,
+                };
+                for _ in 0..3 {
+                    v.key(chord, self.width, self.rows + 6);
+                }
+            }
+            return None;
+        }
         let col = usize::from(m.column);
         let row = usize::from(m.row);
         let w = self.width;
