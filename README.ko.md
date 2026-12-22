@@ -1,0 +1,96 @@
+# sel — Shell Explorer & Launcher
+
+[English](README.md) | **한국어**
+
+Linux와 macOS 터미널에서 키보드와 마우스로 두 디렉터리를 탐색하고 파일을 관리하는 Rust TUI 파일 관리자입니다.
+로컬 디렉터리·압축 파일·원격 SFTP 서버를 나란히 탐색하고, ANSI 색 출력으로 셸 명령을 실행하며, `Ctrl+]`로 진짜 셸(서브셸)을 오갈 수 있습니다.
+
+![sel 스크린샷](docs/assets/screenshot.png)
+
+## 주요 기능
+
+- **듀얼 페인 탐색 & 마우스 지원**: 클릭·더블클릭 진입, 우클릭 선택(마크), 휠 스크롤, 하단 기능키 바 및 대화상자 버튼 클릭 지원.
+- **내장 뷰어 & 테마**: 인코딩 감지·구문 강조·검색을 지원하는 내장 뷰어와 프리셋/사용자 테마(`NO_COLOR`·`TERM=dumb` 자동 대응).
+- **압축 파일 탐색**: `.zip`, `.jar`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.7z`, `.rar` 읽기 전용 탐색 및 안전한 해제 (한글 CP949 이름 자동 복원).
+- **원격 SFTP**: 시스템 OpenSSH(`ssh`) 기반. 연결 대화상자(`Alt+C`)에서 **즐겨찾기(`Alt+B` 추가 · `Alt+R` 이름 변경 · `Del` 삭제)**와 **성공한 최근 접속 목록**을 바로 관리·재연결.
+- **빠른 필터 & 재귀 검색**: 부분 문자열, 한글 초성, 글롭(`*.rs`), 부정(`!`) 질의로 즉시 필터링 및 취소 가능한 재귀 검색.
+- **명령 실행 & 서브셸**: 선택한 항목 이름을 셸 안전 형식으로 명령줄에 넣기(`Alt+Enter`/`Ctrl+_`), ANSI 색 출력 화면(`Enter`/`Esc`/`Ctrl+O` 복귀), 히스토리, 진짜 PTY 서브셸(`Ctrl+]`) 및 화면 오버레이(`Ctrl+\`).
+- **5개 키 프로파일 & 한/영 UI**: `classic`, `mac`, `remote`, `remote-mac`, `remote-win` 및 실행 중 프로파일·언어 전환 지원.
+- **자체 업데이트 & 롤백**: `sel update` 명령과 시작 시 비동기 새 버전 확인 모달(SHA-256 검증 + `exec()` 즉시 재시작).
+
+## 빠른 설치
+
+Rust나 빌드 도구 없이 `curl` 한 줄로 최신 릴리즈를 설치합니다 (`Linux x86_64/aarch64`, `macOS arm64/x86_64`).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/seraph92/sel/main/install.sh | bash
+```
+
+- `root`이거나 `/usr/local/bin`에 쓰기 권한(`sudo` 포함)이 있으면 `/usr/local/bin`, 일반 사용자는 `~/.local/bin`에 설치하고 `~/.profile`에 `PATH`를 자동 추가합니다.
+- 로컬 클론 내부에서 `./install.sh`를 실행하면 `cargo build --release --locked`로 소스 빌드합니다.
+
+## 자체 업데이트 및 버전 교체
+
+```sh
+sel update            # 최신 릴리즈 확인 후 업데이트
+sel update --check    # 업데이트 가능 여부만 확인
+sel update --list     # GitHub 릴리즈 목록 출력 (-l)
+sel update v0.2.0     # 특정 버전으로 교체 및 롤백
+sel update --force    # 동일 버전이어도 강제 재설치
+```
+
+## 소스에서 빌드
+
+Rust 2024 에디션 지원 툴체인이 필요합니다.
+
+```sh
+cargo build --release --locked
+./target/release/sel
+```
+
+## 키 프로파일별 단축키
+
+표에는 공통 키와 Esc 조합을 함께 표시했습니다. ‘—’인 액션은 팔레트(`F9` / `Ctrl+P` / `Ctrl+G` / `Esc 9`)에서 선택합니다.
+
+| 기능 | classic | mac | remote | remote-win | remote-mac |
+|---|---|---|---|---|---|
+| 패널 교환 | `ctrl+u` | `ctrl+w` | — | `,` | `ctrl+w` |
+| 반대 패널 경로 맞춤 | `alt+o` | — | — | — | — |
+| 선택 전환 | `ctrl+t`, `insert` | `ctrl+s`, `insert` | `ctrl+s`, `insert` | `insert` | `ctrl+s`, `insert` |
+| 전체 선택 | `+` | `ctrl+a` | `ctrl+a` | `+` | `ctrl+a` |
+| 전체 해제 | `-` | `ctrl+u` | `ctrl+u` | `-` | `ctrl+u` |
+| 선택 반전 | `*` | — | — | `*` | — |
+| 보기 | `f3`, `Esc 3` | `ctrl+v`, `Esc 3` | `f3`, `Esc 3` | `f3`, `Esc 3` | `ctrl+v`, `Esc 3` |
+| 편집 | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` | `f4`, `Esc 4` | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` |
+| 복사 | `f5`, `Esc 5` | `ctrl+y`, `Esc 5` | `ctrl+y`, `Esc 5` | `Esc 5` | `ctrl+y`, `Esc 5` |
+| 이동 | `f6`, `Esc 6` | `ctrl+x`, `Esc 6` | `f6`, `Esc 6` | `Esc 6` | `ctrl+x`, `Esc 6` |
+| 이름 변경 | `shift+f6` | `ctrl+r` | `ctrl+r` | — | `ctrl+r` |
+| 새폴더 | `f7`, `Esc 7` | `ctrl+n`, `Esc 7` | `f7`, `Esc 7` | `Esc 7` | `ctrl+n`, `Esc 7` |
+| 삭제 | `f8`, `Esc 8` | `ctrl+k`, `Esc 8` | `f8`, `Esc 8` | `Esc 8` | `Esc 8` |
+| 숨김 파일 표시 전환 | `alt+.` | `ctrl+b` | `ctrl+b` | `#` | `ctrl+b` |
+| 이름 정렬 | `ctrl+f3` | — | — | — | — |
+| 크기 정렬 | `ctrl+f5` | — | — | — | — |
+| 시간 정렬 | `ctrl+f6` | — | — | — | — |
+| 역순 정렬 | — | — | — | — | — |
+| 새로고침 | `ctrl+r` | `ctrl+l` | `ctrl+l` | — | `ctrl+l` |
+| 출력 전환 | `ctrl+o` | `ctrl+o` | `ctrl+o` | `ctrl+o` | `ctrl+o` |
+| 팔레트 | `ctrl+p`, `f9`, `Esc 9` | `ctrl+p`, `Esc 9` | `ctrl+g`, `Esc 9` | `Esc 9` | `Esc 9` |
+| 도움말 | `f1`, `Esc 1` | `ctrl+g`, `Esc 1` | `Esc 1` | `?`, `Esc 1` | `?`, `Esc 1` |
+| 빠른 필터 | `ctrl+s` | `ctrl+d` | `ctrl+d` | `=` | `ctrl+d` |
+| 찾기 | `ctrl+f`, `f2`, `Esc 2` | `ctrl+f`, `Esc 2` | `f2`, `Esc 2` | `f2`, `Esc 2` | `ctrl+f`, `Esc 2` |
+| 명령 히스토리 | `alt+h` | `ctrl+t` | `ctrl+x` | `;` | `ctrl+t` |
+| 설정 다시 읽기 | — | — | — | — | — |
+| 연결 | `alt+c` | — | — | `@` | — |
+| 연결 끊기 | `alt+d` | — | — | — | — |
+| 압축 파일로 열기 | — | — | — | — | — |
+| 서브셸 | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` |
+| 서브셸 화면 보기 | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` |
+| 키 프로파일 변경 | — | — | — | — | — |
+| 이름을 명령줄에 넣기 | `alt+enter` | `ctrl+_` | `ctrl+_` | — | `ctrl+_` |
+| 종료 | `f10`, `Esc 0` | `ctrl+q`, `Esc 0` | `f10`, `Esc 0` | `Esc 0` | `ctrl+q`, `Esc 0` |
+
+## 문서
+
+- **[사용자 매뉴얼 (한국어)](docs/user-manual.ko.md)** — 전체 옵션, 설정 파일, 압축, SFTP, 서브셸, 마우스 조작 상세 안내.
+- **[User Manual (English)](docs/user-manual.md)** — Full English reference manual.
+- **[English README](README.md)**

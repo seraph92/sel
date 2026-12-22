@@ -1,625 +1,72 @@
 # sel — Shell Explorer & Launcher
 
-**sel** is a keyboard-driven, dual-pane terminal file manager for Linux and macOS. Run `cargo build --release --locked`, then `./target/release/sel`. Press `Esc` then `1` for help or `Esc` then `9` for the command palette.
+**English** | [한국어](README.ko.md)
 
-**Language** defaults to English. To switch, open the palette, type `settings`, press `Enter`, then `L`. Choose `1` for English or `2` for 한국어 and press `Enter` to save. You can also set `language = "en"` or `language = "ko"` under `[general]` in `~/.config/sel/config.toml`.
+A fast, keyboard- and mouse-friendly dual-pane TUI file manager for Linux and macOS terminals, written in Rust.
+Browse local directories, archives, and remote SFTP servers side by side, run shell commands with live ANSI output, and toggle into a persistent real subshell with `Ctrl+]`.
 
-Linux와 macOS 터미널에서 키보드로 두 디렉터리를 탐색하고 파일을 관리하는 Rust TUI입니다. 한쪽에서 파일을 선택하면 다른 쪽 경로가 복사·이동의 기본 목적지가 됩니다. 명령을 입력해 실행하고 `Ctrl+O`로 패널과 출력 기록을 오갈 수 있으며, `Ctrl+]`로 진짜 셸(서브셸)을 열었다가 패널로 돌아올 수 있습니다.
+![sel screenshot](docs/assets/screenshot.png)
 
-![sel 스크린샷](docs/assets/screenshot.png)
+## Features
 
-## 화면 언어
+- **Dual-pane navigation & mouse support**: Tab or click to switch panels, double-click to enter, right-click to mark, wheel scroll, and clickable bottom function-key bar and dialog buttons.
+- **Built-in viewer & themes**: Syntax-highlighted viewer with encoding detection and search, plus preset/custom themes (`NO_COLOR` and `TERM=dumb` aware).
+- **Archive browsing**: Read-only exploration and safe extraction for `.zip`, `.jar`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.7z`, and `.rar` (including CP949 Korean filename decoding).
+- **Remote SFTP**: Uses system OpenSSH (`ssh`). Built-in Connect dialog with **bookmarks (`Alt+B` add, `Alt+R` rename, `Delete` remove)** and **persistent recent hosts** (successful connections only).
+- **Quick filter & recursive search**: Instant filtering and cancelable filename/content search supporting globs, negation, and Korean initial-consonant (choseong) matching.
+- **Commands & persistent subshell**: Built-in command line with POSIX-quoted name insertion (`Alt+Enter` / `Ctrl+_`), ANSI color output view (`Enter`/`Esc`/`Ctrl+O` to return), command history, and a live PTY subshell (`Ctrl+]`) with read-only screen peek (`Ctrl+\`).
+- **5 key profiles & bilingual UI**: `classic`, `mac`, `remote`, `remote-mac`, and `remote-win`, plus runtime switching for profiles and language (English / Korean).
+- **Self-update & rollback**: Built-in `sel update` command and non-blocking startup update check with SHA-256 verification and `exec()` restart.
 
-기본 언어는 영어입니다. `Esc`를 누른 뒤 `9`를 눌러 팔레트를 열고 `설정` 또는 `settings`를 입력한 다음 `Enter`를 누르세요. 설정 화면에서 `L`을 누르면 언어 목록이 열립니다. `1`(English) 또는 `2`(한국어)를 고르고 `Enter`를 누르면 즉시 적용되고 설정 파일에 저장됩니다. `Esc`로 취소할 수 있습니다.
+## Quick Install
 
-## 설치와 실행
-
-### 원격 설치 (권장)
-
-Rust나 빌드 도구 없이 `curl` 한 줄로 최신 릴리즈를 다운로드·검증(SHA-256) 후 설치할 수 있습니다.
+Install the latest prebuilt binary (Linux `x86_64`/`aarch64`, macOS `arm64`/`x86_64`) without Rust or build tools:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/seraph92/sel/main/install.sh | bash
 ```
 
-- `root`이거나 `/usr/local/bin`에 쓰기 권한(또는 `sudo` 권한)이 있으면 `/usr/local/bin`에 설치합니다.
-- 일반 사용자는 `~/.local/bin`에 설치하고, `PATH`에 없으면 `~/.profile`에 `export PATH="$HOME/.local/bin:$PATH"`를 중복 없이 추가합니다.
-- 로컬 클론 내부에서 `./install.sh`를 실행하면 소스에서 빌드해 설치합니다.
-- 인자(`./install.sh /원하는/경로`)나 `SEL_INSTALL_DIR` 환경변수로 설치 경로를 직접 지정할 수 있습니다.
+- Installs to `/usr/local/bin` (when root/writable/`sudo`) or `~/.local/bin` (adds `PATH` to `~/.profile` automatically).
+- Running `./install.sh` inside a local clone builds from source via `cargo build --release --locked`.
 
-### 자체 업데이트 및 롤백
+## Self-Update & Version Switching
 
 ```sh
-sel update            # 최신 릴리즈 확인 후 업데이트
-sel update --check    # 업데이트 가능 여부만 확인
-sel update --list     # GitHub에 게시된 릴리즈 목록 출력 (-l)
-sel update v0.2.1     # 특정 버전(또는 0.2.1)으로 교체·롤백
-sel update --force    # 동일 버전이어도 강제 재설치
+sel update            # Update to the latest release
+sel update --check    # Check if an update is available
+sel update --list     # List published GitHub releases (-l)
+sel update v0.2.0     # Install or roll back to a specific version
+sel update --force    # Reinstall even if already on the same version
 ```
 
-대화형 TUI 실행 시 백그라운드에서 짧은 타임아웃으로 최신 버전을 확인합니다. 새 버전이 있으면 확인 모달을 띄우고, 승인하면 터미널을 복원해 다운로드·적용 후 같은 터미널에서 즉시 재시작합니다.
+## Build from Source
 
-### 소스에서 빌드
-
-Rust 2024 에디션을 지원하는 툴체인과 Cargo가 필요합니다. 검증 환경은 Rust 1.100.1입니다. 저장소 루트에서 다음 명령으로 빌드합니다.
+Requires Rust (2024 edition):
 
 ```sh
 cargo build --release --locked
 ./target/release/sel
-./target/release/sel --keys classic . "$HOME"
 ```
 
-PATH에서 실행하려면 `cargo install --path . --locked`로 설치하고 Cargo의 바이너리 디렉터리를 PATH에 추가하세요. 개발 중에는 `cargo run -- --keys mac`처럼 실행합니다. 화면은 최소 60×12셀입니다. `NO_COLOR`가 설정되어 있거나 `TERM=dumb`이면 색 없이 표시합니다.
+## Key Shortcuts (`classic`)
 
-### 명령줄 옵션
-
-`sel [옵션] [왼쪽경로 [오른쪽경로]]`에서 기본 경로는 왼쪽이 현재 디렉터리, 오른쪽이 홈 디렉터리입니다. 홈을 찾지 못하면 현재 디렉터리를 사용합니다.
-
-| 옵션 | 기능 |
+| Action | Shortcut |
 |---|---|
-| `--keys classic`, `--keys mac`, `--keys remote`, `--keys remote-win`, `--keys remote-mac` | 키 프로파일 지정 |
-| `--theme 이름` | 테마 지정 (`SEL_THEME`과 같음) |
-| `--config 경로` | 설정 파일 지정 |
-| `--check-config` | 설정을 검사해 경고와 오류를 출력하고 종료 (오류가 있으면 종료 코드 1, 경고만이면 0) |
-| `--init-config` | 설정 경로에 주석이 달린 예제 파일을 생성 (이미 있으면 덮어쓰지 않고 오류) |
-| `--cwd-file 경로` | 정상 종료 시 활성 패널의 경로를 파일에 기록 (`SEL_CWD_FILE`과 같으며 옵션이 우선) |
-| `--keytest` | 수신 이벤트, 정규화한 키, 연결된 액션과 터미널 환경 표시 |
-| `--keytest --check 프로파일` | 프로파일의 고유 키가 호스트를 거쳐 도달하는지 하나씩 점검(진단 전용, 동작 실행 안 함) |
-| `--ambiguous-wide` | 동아시아 모호폭 문자를 두 셀로 표시 |
-| `-h`, `--help` | 도움말 |
-| `-V`, `--version` | 버전 |
-
-## 기본 조작
-
-- `Tab`으로 패널을 전환합니다. ↑↓, PageUp·PageDown, Home·End로 이동합니다. 빈 명령줄에서 Enter로 디렉터리에 진입합니다. 상위로 이동하려면 `Ctrl+PgUp`을 누르거나 `..`에서 Enter를 누르세요.
-- Backspace는 커서 왼쪽 문자만 지웁니다. 명령줄이 비면 계속 눌러도 경로가 바뀌지 않습니다.
-- Insert로 선택한 뒤 커서를 내립니다. 선택한 항목이 있으면 그 전체가 작업 대상이고, 없으면 커서 항목이 대상입니다. `..`는 선택할 수 없습니다.
-- 복사는 목적지를 입력한 뒤 한 번 더 확인합니다. 충돌하면 덮어쓰기, 건너뛰기, 이름 변경 또는 취소를 고릅니다. 작업 중 Esc 또는 Ctrl+C로 취소 확인 창을 엽니다.
-- **삭제는 영구적입니다.** 삭제 확인의 기본값은 ‘아니오’입니다. 숨김 표시를 꺼도 기존 선택은 합계와 작업 대상에 포함됩니다. 전체 해제로 숨겨진 선택까지 지울 수 있습니다.
-- 명령줄이 비어 있을 때 classic의 `+`, `-`, `*`는 전체 선택, 해제, 반전입니다. 선택과 반전은 표시 목록에 적용됩니다. 입력 중에는 세 글자가 그대로 들어갑니다.
-- 모든 프로파일에서 Esc를 누르고 800ms 안에 숫자를 입력하면 classic의 기능키를 호출합니다. `Esc 1`은 도움말, `Esc 5`는 복사, `Esc 9`는 팔레트, `Esc 0`은 종료이며 `Esc 2`는 찾기입니다. 팔레트에서 한글 설명이나 액션 이름으로 검색하고 ↑↓와 Enter로 실행합니다.
-
-### 키 프로파일
-
-`--keys` → `SEL_KEYS` → 자동 감지 순으로 선택합니다. VS Code·Antigravity·JetBrains 계열은 remote, 일반 SSH는 classic, Apple Terminal·iTerm 및 macOS는 mac을 우선하며 그 외에는 classic을 사용합니다. mac은 Fn이나 Option 설정 없이 사용할 수 있습니다. 키가 전달되지 않으면 `sel --keytest --keys remote`로 확인합니다. 진단 종료는 Ctrl+C 두 번 또는 Esc 두 번입니다.
-
-#### 실행 중에 프로파일 바꾸기
-
-호스트 앱(예: Antigravity Remote)이 `Ctrl+K` 같은 키를 가로채면 실행 중에 프로파일을 바꿀 수 있습니다. 팔레트(`F9`/`Ctrl+P`/`Ctrl+G`/`Esc 9`)에서 `키 프로파일 변경`을 고르면 `classic`·`mac`·`remote`·`remote-win`·`remote-mac` 목록이 열립니다(현재 프로파일은 `●`, 설명은 각 프로파일의 `description`). `↑↓` 또는 `1`~`5`로 고릅니다(숫자는 이동만 하고 적용하지 않습니다).
-
-- `Enter`: **이번 실행에만 적용**합니다. 설정 파일은 바뀌지 않습니다.
-- `s`: 적용하고 **설정 파일에 저장**합니다.
-- `Esc`: 취소합니다.
-
-적용하면 키 대기 상태(Esc 접두 등)는 초기화되고 상태줄의 `[프로파일]`이 바로 바뀝니다. 설정 파일의 `[keys]` 덮어쓰기는 새 프로파일 위에 그대로 적용되며, 새 프로파일에서 문제(금지·중복 키 등)가 있으면 설정을 읽을 때와 같은 방식으로 알려 줍니다. 실행 중 고른 프로파일은 `설정 다시 읽기` 뒤에도 유지됩니다.
-
-저장 규칙: 설정 파일의 `[general]` 표 `keys = "이름"` 한 줄만 고칩니다(없으면 `[general]` 머리글 아래에 추가하고, `[general]`이 없으면 파일 끝에 `[general]`과 함께 추가하며, 파일이 없으면 상위 디렉터리와 함께 새로 만듭니다). 주석·다른 항목·순서·줄바꿈(CRLF 포함)은 보존하고 기존 파일 권한을 유지합니다. 임시 파일에 쓴 뒤 같은 디렉터리에서 교체하며, 쓰기 전에 결과를 파싱해 확인합니다. 설정 파일이 이미 문법 오류이면 저장하지 않고 이유를 알리며(적용은 유지됩니다) 심볼릭 링크는 가리키는 실제 파일을 고칩니다. `--keys`나 `SEL_KEYS`가 지정되어 있으면 그쪽이 우선하므로 저장해도 다음 실행에 반영되지 않을 수 있고, 저장 뒤 상태 메시지로 알려 줍니다. 목록은 고정 5개이며 사용자 정의 프로파일은 없습니다.
-
-#### 클라이언트 OS별 remote 키 세트 (remote-win, remote-mac)
-
-antigravity remote(VS Code 계열 원격 터미널)를 쓰면 키가 **내 PC(클라이언트)의 OS, 브라우저, antigravity**를 거쳐 서버의 `sel`에 닿습니다. 호스트가 먼저 가로채는 키는 클라이언트 OS마다 달라서, 환경별로 그 키를 피한 프로파일을 따로 둡니다. 자동 감지는 클라이언트 OS를 알 수 없으므로 antigravity 환경은 계속 `remote`로 잡힙니다. 아래에서 직접 고르세요(`--keys`, `SEL_KEYS`, 설정 파일 `[general] keys`, 실행 중 `키 프로파일 변경`).
-
-| 내 환경 | 프로파일 | 특징 |
-|---|---|---|
-| Windows PC + antigravity remote | `remote-win` | Ctrl+문자를 쓰지 않습니다. 복사·이동·삭제·새폴더·종료·팔레트는 `Esc`+숫자, 나머지는 명령줄이 비었을 때의 구두점 키(`? / = . , ; @`)와 `F2`~`F4`, `Ctrl+]`, `Ctrl+\` |
-| macOS + antigravity remote | `remote-mac` | `mac`을 바탕으로 `Ctrl+K`(대화 검색)·`Ctrl+G`·`Ctrl+P`를 뺍니다. 삭제·팔레트는 `Esc 8`·`Esc 9`, 도움말은 `?`. F 키(Fn 필요)와 Option 문자는 쓰지 않습니다 |
-| 그 밖의 VS Code·JetBrains 원격 터미널 | `remote` | 기존 프로파일(이름·키 변경 없음) |
-| 일반 SSH | `classic` | 기존과 같음 |
-
-`remote-win`의 구두점 키(`? = , ; @ # + - *`)는 **명령줄이 비어 있을 때만** 동작하고, 글자를 입력하는 중이면 그대로 입력됩니다. 명령 첫 글자로 흔한 `.`(`./run.sh`)와 `/`(`/bin/ls`)는 단축키로 쓰지 않습니다. 첫 글자가 `#`·`=`·`@`·`?`·`,`·`;`인 명령을 빈 명령줄에서 바로 치려면 공백을 먼저 입력하거나 `[keys_when_cmdline_empty]`에서 해당 키를 `"none"`으로 끄세요.
-
-**내 환경에서 키가 닿는지 점검하기**: `sel --keytest --check remote-win`(또는 `remote-mac`)을 실행하면 프로파일의 고유 키를 하나씩 `이 키를 누르세요: ctrl+] (서브셸)`처럼 안내합니다. 눌러서 도달하면 자동으로 다음으로 넘어가고, 호스트가 가로채 아무 반응이 없으면 `Enter`(또는 `Tab`)를 눌러 `막힘`으로 표시합니다. `Esc`+숫자 항목은 `Esc`를 누르고 이어서 숫자를 누릅니다. 끝나면 `도달 N개 / 막힘 M개: …` 요약과, 막힌 키를 `[keys]`에서 바꾸는 설정 예시를 화면과 표준 출력에 보여 줍니다(파일은 저장하지 않으니 복사해서 설정 파일에 붙여 넣으세요). 점검 중에는 어떤 동작도 실행하지 않으며, 중간에 끝내려면 `Ctrl+C`를 두 번 누릅니다(확인하지 않은 키는 `미확인`으로 표시). 이 모드는 `classic`·`mac`·`remote`에도 쓸 수 있습니다.
-
-**예약 키 추정의 한계**: 프로파일이 피한 키 목록(`src/input/reserved.rs`)은 일반적인 Windows·macOS·Chrome 계열 브라우저·VS Code 계열 IDE 기본 단축키에 대한 **추정**입니다. 개발 환경(Linux)에서는 실제로 어떤 키가 가로채이는지 확인할 수 없고, 사용자가 바꾼 단축키·브라우저·antigravity 버전·키보드 배열(IME 포함)에 따라 다릅니다. 확정은 반드시 내 PC에서 `--keytest --check`로 하세요.
-
-표에는 공통 키와 Esc 조합을 함께 표시했습니다. ‘—’인 액션은 팔레트에서 선택합니다.
-
-| 기능 | classic | mac | remote | remote-win | remote-mac |
-|---|---|---|---|---|---|
-| 패널 교환 | `ctrl+u` | `ctrl+w` | — | `,` | `ctrl+w` |
-| 반대 패널 경로 맞춤 | `alt+o` | — | — | — | — |
-| 선택 전환 | `ctrl+t`, `insert` | `ctrl+s`, `insert` | `ctrl+s`, `insert` | `insert` | `ctrl+s`, `insert` |
-| 전체 선택 | `+` | `ctrl+a` | `ctrl+a` | `+` | `ctrl+a` |
-| 전체 해제 | `-` | `ctrl+u` | `ctrl+u` | `-` | `ctrl+u` |
-| 선택 반전 | `*` | — | — | `*` | — |
-| 보기 | `f3`, `Esc 3` | `ctrl+v`, `Esc 3` | `f3`, `Esc 3` | `f3`, `Esc 3` | `ctrl+v`, `Esc 3` |
-| 편집 | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` | `f4`, `Esc 4` | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` |
-| 복사 | `f5`, `Esc 5` | `ctrl+y`, `Esc 5` | `ctrl+y`, `Esc 5` | `Esc 5` | `ctrl+y`, `Esc 5` |
-| 이동 | `f6`, `Esc 6` | `ctrl+x`, `Esc 6` | `f6`, `Esc 6` | `Esc 6` | `ctrl+x`, `Esc 6` |
-| 이름 변경 | `shift+f6` | `ctrl+r` | `ctrl+r` | — | `ctrl+r` |
-| 새폴더 | `f7`, `Esc 7` | `ctrl+n`, `Esc 7` | `f7`, `Esc 7` | `Esc 7` | `ctrl+n`, `Esc 7` |
-| 삭제 | `f8`, `Esc 8` | `ctrl+k`, `Esc 8` | `f8`, `Esc 8` | `Esc 8` | `Esc 8` |
-| 숨김 파일 표시 전환 | `alt+.` | `ctrl+b` | `ctrl+b` | `#` | `ctrl+b` |
-| 이름 정렬 | `ctrl+f3` | — | — | — | — |
-| 크기 정렬 | `ctrl+f5` | — | — | — | — |
-| 시간 정렬 | `ctrl+f6` | — | — | — | — |
-| 역순 정렬 | — | — | — | — | — |
-| 새로고침 | `ctrl+r` | `ctrl+l` | `ctrl+l` | — | `ctrl+l` |
-| 출력 전환 | `ctrl+o` | `ctrl+o` | `ctrl+o` | `ctrl+o` | `ctrl+o` |
-| 팔레트 | `ctrl+p`, `f9`, `Esc 9` | `ctrl+p`, `Esc 9` | `ctrl+g`, `Esc 9` | `Esc 9` | `Esc 9` |
-| 도움말 | `f1`, `Esc 1` | `ctrl+g`, `Esc 1` | `Esc 1` | `?`, `Esc 1` | `?`, `Esc 1` |
-| 빠른 필터 | `ctrl+s` | `ctrl+d` | `ctrl+d` | `=` | `ctrl+d` |
-| 찾기 | `ctrl+f`, `f2`, `Esc 2` | `ctrl+f`, `Esc 2` | `f2`, `Esc 2` | `f2`, `Esc 2` | `ctrl+f`, `Esc 2` |
-| 명령 히스토리 | `alt+h` | `ctrl+t` | `ctrl+x` | `;` | `ctrl+t` |
-| 설정 다시 읽기 | — | — | — | — | — |
-| 연결 | `alt+c` | — | — | `@` | — |
-| 연결 끊기 | `alt+d` | — | — | — | — |
-| 압축 파일로 열기 | — | — | — | — | — |
-| 서브셸 | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` |
-| 서브셸 화면 보기 | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` |
-| 키 프로파일 변경 | — | — | — | — | — |
-| 이름을 명령줄에 넣기 | `alt+enter` | `ctrl+_` | `ctrl+_` | — | `ctrl+_` |
-| 종료 | `f10`, `Esc 0` | `ctrl+q`, `Esc 0` | `f10`, `Esc 0` | `Esc 0` | `ctrl+q`, `Esc 0` |
-
-## 설정 파일
-
-설정 파일은 선택 사항입니다. 없거나 비어 있으면 설정 없이 쓰던 화면과 키 그대로 동작합니다. 경로는 첫 번째로 존재하는 것을 씁니다.
-
-1. `--config 경로`
-2. `SEL_CONFIG` 환경변수
-3. `$XDG_CONFIG_HOME/sel/config.toml`
-4. `~/.config/sel/config.toml` (macOS도 같으며 `~/Library`는 쓰지 않습니다)
-
-`--config`나 `SEL_CONFIG`로 지정한 파일이 없으면 오류로 알립니다. 언어는 `[general] language`를 우선하며, 지정하지 않으면 `SEL_LANGUAGE` 환경변수(`en` 또는 `ko`), 영어 순으로 결정합니다. 그 밖의 값의 우선순위는 명령줄 옵션, 환경변수, 설정 파일, 자동 감지·기본값 순입니다. `sel --init-config`로 모든 항목이 주석 처리된 예제를 만들고 `sel --check-config`로 검사합니다. 실행 중에는 팔레트의 `ReloadConfig`(설정 다시 읽기)로 언어·키·테마·명령·검색·히스토리 설정을 즉시 바꿉니다. 새 파일을 읽을 수 없으면(문법 오류 등) 기존 설정을 유지하고, 일부 항목만 잘못되었으면 나머지는 적용하고 경고합니다.
-
-알 수 없는 섹션이나 항목, 잘못된 값은 그 항목만 무시하고 시작 화면에 경고 대화상자로 보여 줍니다. TOML 문법 오류면 기본값으로 시작하며 오류에 줄과 열이 표시됩니다.
-
-```toml
-[general]
-language = "en"               # en | ko
-keys = "mac"                  # classic | mac | remote | remote-win | remote-mac
-theme = "default"             # 내장 프리셋 또는 [theme.이름]
-ambiguous_wide = false
-
-[keys]                        # 프로파일 위에 덮어쓰기: "키" = "액션" | "none"
-"ctrl+y" = "copy"
-"f5" = "none"
-
-[keys_when_cmdline_empty]     # 명령줄이 비었을 때만 쓰는 문자 키
-"m" = "toggle_mark"
-
-[theme.mine]
-base = "default"
-panel.bg = "#0b2a5b"
-cursor_active = { fg = "black", bg = "bright_cyan", bold = true }
-
-[commands]
-interactive = ["glow", "k9s"]  # 대화형 목록에 추가
-interactive_remove = ["watch"] # 기본 목록에서 제거
-force_color = true             # 캡처 실행에 색 출력 유도
-
-[search]
-exclude_dirs = [".git", "node_modules", "target"]
-max_results = 10000
-content_max_bytes = 8388608    # 내용 검색에서 건너뛸 파일 크기 (8 MiB)
-
-[history]
-persist = true
-max_entries = 1000
-```
-
-### 키 덮어쓰기와 고정 키
-
-`[keys]`는 선택한 프로파일의 키 위에 덮어쓰고 `"none"`은 해당 키를 해제합니다. 액션 이름은 팔레트에 보이는 이름(`copy`, `quick_filter`, `reload_config`처럼 소문자와 밑줄)입니다. 이름이 틀리면 가장 가까운 이름을 제안합니다. 키를 바꾸면 하단 힌트 바와 도움말·팔레트의 키 표시가 함께 바뀝니다.
-
-다음 키는 접근을 보장하려고 바꾸거나 해제할 수 없습니다. 시도하면 경고하고 무시합니다.
-
-- `ctrl+o`, `esc`, `enter`, `tab`, `up`, `down`, `pageup`, `pagedown`, `home`, `end`, `backspace`, `ctrl+pageup`, `ctrl+c`
-- 터미널에서 다른 키와 구분되지 않는 `ctrl+i`, `ctrl+m`, `ctrl+h`, `ctrl+j`, `ctrl+[`
-
-Esc 뒤 숫자(`Esc 9` 팔레트, `Esc 0` 종료 등)도 사용자 설정과 무관하게 동작하므로 어떤 설정으로도 팔레트와 종료에 도달할 수 있습니다.
-
-### 테마
-
-**화면에서 변경하기**  `F9` 또는 `Esc 9`로 팔레트를 열고 `theme` 또는 `테마`를 입력한 뒤 `Enter`를 누릅니다. `설정`(`Settings`)에서 `T`를 눌러도 같은 목록이 열립니다.
-
-- `↑` `↓` 또는 마우스 휠로 이동하거나 항목을 클릭하면 패널과 대화상자에 선택한 색이 미리 표시됩니다. `*`는 현재 적용된 테마, `>`는 미리 보는 테마입니다.
-- `PgUp` `PgDn`으로 한 화면씩 이동하고 `Home` `End`로 처음과 끝으로 이동합니다.
-- `Enter` 또는 `s`로 적용하고 설정 파일의 `[general]`에 저장합니다. `Esc`로 취소하면 기존 색으로 돌아갑니다. 뷰어와 출력 화면에도 같은 테마가 적용됩니다.
-
-| 분위기 | 프리셋 이름 |
-|---|---|
-| 기존 파란색, 기본 밝은색, 무색 | `default`, `light`, `mono` |
-| 보라색과 파스텔 강조 | `dracula`, `catppuccin-mocha` |
-| 푸른 계열의 어두운 배경 | `nord`, `tokyo-night`, `one-dark`, `solarized-dark` |
-| 따뜻한 어두운 배경 | `gruvbox-dark` |
-| 밝은 배경 | `solarized-light`, `github-light`, `catppuccin-latte` |
-
-각 프리셋은 해당 색상 팔레트를 파일 관리자의 화면 요소에 맞춰 조정했습니다. 기본값은 `default`입니다. 한 번만 시험하려면 `sel --theme tokyo-night`처럼 실행합니다. 사용자 테마도 같은 목록에 나타나며 내장 프리셋을 상속할 수 있습니다.
-
-```toml
-[theme.my-night]
-base = "tokyo-night"
-dir = { fg = "#89dceb", bold = true }
-```
-
-시작하거나 설정을 다시 읽을 때는 `--theme`, `SEL_THEME`, `general.theme` 순으로 선택하며(앞의 것이 우선) `NO_COLOR`가 설정되어 있거나 `TERM=dumb`이면 항상 `mono`입니다. `[theme.이름]`에서 `base`(기본 `default`)를 상속하고 바꿀 역할만 적습니다. 점 표기(`panel.fg = "white"`)와 인라인 표(`panel = { fg = "white" }`)를 모두 쓸 수 있고 같은 속성이 겹치면 인라인 표가 우선합니다.
-
-- 역할: `panel`, `panel_title_active`, `cursor_active`, `cursor_inactive`, `dir`, `link`, `broken`, `exec`, `mark`, `dialog`, `dialog_title`, `dialog_selected`, `info`, `cmdline`, `hint_odd`, `hint_even`, `output`, `output_title`, `error`, `filter_bar`, `match_highlight`
-- 속성: `fg`, `bg`와 불리언 `bold`, `underline`, `dim`, `reverse`
-- 색 문법: 이름(`black red green yellow blue magenta cyan white`, `bright_*`, `gray`, `default`), 256색 번호(`208`), 16진(`"#rrggbb"`)
-- 강등: `COLORTERM`이 `truecolor` 또는 `24bit`이면 `#rrggbb`를 그대로 쓰고, 아니면 가장 가까운 256색, `TERM`에 `256`이 없으면 16색으로 바꿉니다. 이 규칙은 출력의 ANSI 색에도 같습니다.
-- `white`는 ANSI 7(밝은 회색), `bright_white`는 ANSI 15(밝은 흰색)입니다.
-- `panel`, `cursor_active`, `dialog`의 글자색과 배경색이 같아지면 경고하고 그 역할을 상속 전 값으로 되돌립니다. 잘못된 색은 그 값만 무시합니다.
-
-## 빠른 필터
-
-현재 패널의 목록을 입력하는 즉시 좁힙니다. 키는 classic `Ctrl+S`, mac·remote `Ctrl+D`입니다(팔레트의 `QuickFilter`). 패널마다 독립적으로 보관하며 화면에는 패널 아래에 ` 필터: 질의 (일치/전체) `가 표시됩니다.
-
-질의는 공백으로 나눈 항의 AND입니다.
-
-| 항 | 의미 |
-|---|---|
-| `보고` | 부분 문자열 (한글 NFC·NFD 모두 일치) |
-| `ㅂㄱㅅ` | 초성 검색 (`보고서`, `분기보고서`) |
-| `*.rs`, `a?c` | 글롭: `*`는 0개 이상, `?`는 한 글자이며 이름 전체와 일치 |
-| `!초안` | 부정: 일치하면 제외 |
-| `README` | 대문자가 있으면 대소문자 구분, 없으면 구분하지 않음 |
-
-입력 중 글자는 질의에 들어가고, ↑↓·PageUp·PageDown·Home·End는 좁혀진 목록에서 이동합니다. `Enter`는 필터를 유지한 채 입력만 끝내고(필터 키를 다시 누르면 질의를 편집), `Esc`는 필터를 해제하며 `Tab`은 입력을 끝내고 패널을 전환합니다. **Backspace로 질의를 모두 지우면 필터가 종료됩니다.** `..`는 항상 표시됩니다. 디렉터리를 이동하거나 새로고침하면 필터가 해제되고 정렬·숨김 전환은 유지됩니다.
-
-필터로 가려진 항목이 선택되어 있으면 정보 줄에 `선택 N개 중 M개 가려짐`이 표시되고, 복사·이동·삭제 확인 창에는 `가려진 항목 포함`이 표시되며 작업 대상에 포함됩니다.
-
-## 찾기 (재귀 이름·내용 검색)
-
-찾기는 활성 패널 경로 아래를 검색하는 대화상자입니다. 키는 classic `Ctrl+F`·`F2`, mac `Ctrl+F`, remote `F2`입니다(`Esc 2`도 같음). 질의 문법은 빠른 필터와 같으며 입력을 멈춘 뒤 약 120ms 후 별도 스레드에서 검색하고 질의를 바꾸면 이전 검색을 즉시 취소합니다. 대화상자에서만 쓰는 키는 다음과 같습니다.
-
-| 키 | 동작 |
-|---|---|
-| `Tab` | 이름 검색과 내용 검색 전환 |
-| `Ctrl+B` | 숨김 항목 포함 전환 |
-| `Ctrl+E` | 제외 폴더 사용 전환 |
-| ↑↓, PageUp·PageDown, Home·End | 결과 이동 |
-| `Enter` | 결과가 있는 디렉터리를 활성 패널에 열고 커서를 그 항목에 놓기 |
-| `Esc` | 닫기 (검색 취소) |
-
-- **이름 검색**은 파일 이름에 질의를 적용합니다. 질의에 `/`가 있으면 상대 경로 전체에 적용합니다. 심볼릭 링크는 따라가지 않고(링크 자체는 결과에 나옵니다), 기본 제외 폴더는 `.git`, `node_modules`, `target`입니다. 숨김 항목은 `Ctrl+B`로 포함합니다.
-- **내용 검색**은 일반 파일을 줄 단위로 검사하고 `경로:줄번호: 일부 내용`으로 일치 부분을 강조해 보여 줍니다. 한 줄 안에서 여러 항을 AND로 적용합니다.
-- 제한: 결과는 최대 `max_results`(기본 10,000)개이며 넘으면 `결과가 많아 일부만 표시`로 알립니다. 내용 검색은 `content_max_bytes`(기본 8 MiB)보다 큰 파일과 첫 8 KiB에 NUL이 있는 바이너리를 건너뛰고 `바이너리 N개 건너뜀`으로 알립니다. 파일당 일치 줄은 20개까지이고 UTF-8만 지원합니다(깨진 바이트는 대체 문자). 읽지 못한 항목은 개수만 표시합니다. 결과에서 편집기를 여는 기능은 없습니다.
-
-## 명령 히스토리
-
-실행한 명령줄(`cd` 내장 처리와 `!` 접두 원문 포함)을 `$XDG_STATE_HOME/sel/history`(없으면 `~/.local/state/sel/history`)에 한 줄씩 저장합니다. 디렉터리는 권한 0700, 파일은 0600입니다. **공백으로 시작한 명령과 직전과 같은 명령은 기록하지 않습니다.** 명령에 비밀이 들어갈 수 있으므로 저장을 끄려면 설정에 `[history] persist = false`를 쓰세요. 끄면 파일을 읽지도 쓰지도 않고 실행 중에만 메모리에 유지합니다. 최근 `max_entries`(기본 1,000)개를 기억하며 종료할 때 파일이 그 두 배를 넘으면 최근 항목만 남깁니다. 쓰기에 실패해도 동작을 막지 않고 한 번만 상태 줄에 알립니다.
-
-키는 classic `Alt+H`, mac `Ctrl+T`, remote `Ctrl+X`입니다. 팝업에는 최근 순으로 나오고 빠른 필터와 같은 질의(부분 문자열, 초성, 글롭)로 좁힙니다. ↑↓로 고르고 `Enter`는 명령줄에 채워 넣기만 하며 실행하지 않습니다. `Delete`는 선택한 항목을 히스토리에서 지우고 `Esc`는 닫습니다. 명령줄에 글자가 있으면 그것이 초기 질의가 됩니다. 다른 세션이 추가한 항목은 다음 실행에서 보입니다.
-
-## 명령 실행과 출력 확인
-
-패널에서 바로 입력하고 Enter를 누르면 활성 패널 경로에서 실행합니다. 문자소 단위로 좌우 이동과 삭제가 가능하며 Esc로 입력을 비웁니다.
-
-- **캡처**는 기본 실행 방식입니다. `$SHELL` 또는 `/bin/sh`의 `-c`로 실행하고 표준 출력과 오류를 같은 파이프에서 읽습니다. 입력은 연결하지 않습니다. `echo 한글`을 실행하면 출력 뷰가 열리고 종료 후에도 유지됩니다. ↑↓, PageUp·PageDown, Home·End로 스크롤하며 End로 자동 추적에 복귀합니다.
-- **Ctrl+O**로 패널과 누적 출력(캡처한 명령의 출력 기록)을 전환합니다. 상주 셸을 여는 키가 아니며, 진짜 셸은 `Ctrl+]`(서브셸)입니다. 출력 화면에서도 다음 명령을 입력할 수 있습니다. 명령줄이 비어 있을 때 Esc로도 패널로 복귀합니다. 복귀하면 두 패널을 새로 읽습니다. 캡처 명령은 한 번에 하나만 실행합니다. Ctrl+C는 프로세스 그룹에 SIGINT를 보내며 살아 있으면 2초 간격으로 SIGTERM, SIGKILL을 보냅니다.
-- **대화형 실행**은 터미널을 프로그램에 넘깁니다. 출력 기록에는 실행 요약만 남습니다. `!ls`처럼 앞에 `!`를 붙이면 이를 제거해 실행하고, 종료 후 Enter를 기다립니다. 실행 파일에서 Enter를 눌러도 같은 대기 안내가 나옵니다.
-- `python python3 node irb ipython psql mysql sqlite3`는 인자 없이 단독으로 실행할 때만 대화형입니다. 예를 들어 `python3 -c 'print(123)'`은 캡처됩니다. `vi vim nvim nano emacs less more most man top htop btop ssh sftp tmux screen mc sel fzf watch`는 인자와 관계없이 대화형입니다. 자동 판정은 첫 단어의 파일 이름(대소문자 구분)을 사용하며 종료 후 바로 복귀합니다. 목록은 `[commands]`의 `interactive`(인자와 관계없이 대화형으로 추가)와 `interactive_remove`(기본 목록에서 제거, 위 REPL 규칙 대상도 가능)로 바꿉니다. 같은 이름이 양쪽에 있으면 제거가 우선하고 `!` 접두 규칙은 그대로이며 `ReloadConfig`로 즉시 반영합니다.
-- 일반 파일은 보기와 편집 키를 사용합니다. 편집기는 `$VISUAL`, `$EDITOR`, `vi` 순입니다. 외부 도구 설정은 공백으로 분리하고 파일 경로는 별도 인자로 전달합니다.
-
-### 내장 뷰어
-
-`F3`로 로컬·SFTP·압축 파일을 읽기 전용으로 엽니다. 닫으면 원래 패널과 명령줄로 돌아갑니다. SFTP와 압축 파일은 기존 크기 제한 안에서 임시 파일로 열고 닫을 때 삭제합니다.
-
-| 키 | 동작 |
-|---|---|
-| `F1` 또는 `?` | 도움말 |
-| `↑` `↓` / `PgUp` `PgDn` / `Home` `End` | 한 행 / 한 화면 / 처음과 끝으로 이동 |
-| `←` `→` / `F2` 또는 `w` | 가로 스크롤 / 화면 폭에 맞춰 줄 바꿈 |
-| `l` / `s` | 줄 번호 / 구문 강조 켜기·끄기 |
-| `F4` 또는 `x` | 텍스트와 16진수 화면 전환 |
-| `F5` 또는 `g` | 줄 번호(1부터) 또는 16진수 바이트 주소(0부터)로 이동 |
-| `F7` 또는 `/` | 텍스트 검색. 한글 초성과 기존 찾기 문법 지원. 빈 검색어로 강조 해제 |
-| `n` / `N` | 다음 / 이전 일치 줄로 이동 |
-| `F8` 또는 `e` | UTF-8 → CP949(EUC-KR 포함) → UTF-16LE → UTF-16BE 순으로 전환 |
-| `F3` `F10` `q` `Esc` | 닫기. 입력·검색 중에는 `Esc`로 취소 |
-
-자동 감지는 처음 8 KiB를 검사합니다. UTF-16으로 인식되지 않은 파일에 NUL이 있으면 16진수로 엽니다. 인코딩이 잘못 감지되면 `F8`로 직접 바꿀 수 있습니다. 구문 강조는 Rust, Python, JavaScript, JSON, TOML 등에서 확장자에 따라 키워드·문자열·숫자·주석을 줄 단위로 구분합니다.
-
-큰 텍스트 파일은 백그라운드에서 줄 위치를 색인하며 읽습니다. 개행 없이 64 KiB를 넘는 줄은 문자 경계에서 나누며, 줄 번호와 검색도 나뉜 줄을 기준으로 동작합니다.
-
-설정 파일의 기본값은 다음과 같습니다. `internal = false`로 바꾸면 `$PAGER` 또는 `less`를 사용합니다.
-
-```toml
-[viewer]
-internal = true
-line_numbers = true
-word_wrap = false
-syntax = true
-encoding = "auto"  # auto, utf-8, cp949, euc-kr, utf-16le, utf-16be
-tab_width = 4      # 1~16
-```
-
-### ANSI 색 출력
-
-캡처한 출력의 SGR 색과 굵게·흐리게·밑줄·반전을 출력 뷰에 표시합니다(16색, 256색, 트루컬러는 터미널 능력에 맞게 강등). 커서 이동이나 화면 지우기 같은 그 밖의 제어 시퀀스는 화면에 나타나지 않고 버립니다. 색은 줄이 바뀌어도 이어지며 명령이 끝나면 초기화됩니다. 무색 모드(`NO_COLOR`, `TERM=dumb`, `mono` 테마)에서는 색을 버리고 굵게·밑줄·반전만 남깁니다. 예: `printf '\033[31m빨강\033[0m 보통\n'`.
-
-도구가 파이프로 색을 내도록 `commands.force_color`(기본 켬)가 캡처 실행에 `CLICOLOR_FORCE=1`, `FORCE_COLOR=1`을 설정합니다. `NO_COLOR`가 이미 있으면 설정하지 않고 `force_color = false`이면 환경을 건드리지 않습니다. 실행은 비대화형 `-c` 셸이므로 셸 별칭(`alias ls='ls --color'`)은 적용되지 않습니다. 이 옵션이 있어도 모든 도구가 색을 내지는 않으며 `ls --color=always`처럼 직접 지정해야 하는 도구도 있습니다.
-
-### 백그라운드 명령
-
-`sleep 3 &`처럼 셸은 끝났지만 자식이 출력 파이프를 계속 잡고 있으면, 셸 종료 후 300ms 동안 남은 출력을 받아 비운 뒤 명령을 `종료 코드 N`으로 확정하고 바로 다음 명령을 실행할 수 있게 합니다. 이후 그 프로세스의 출력은 줄마다 `[백그라운드]` 접두를 붙여 출력 기록에 이어 쓰고, 정보 줄 오른쪽에 `bg:N`을 표시하다가 파이프가 닫히면 지웁니다. 정상 명령은 파이프가 닫히는 즉시 끝나므로 지연이 늘지 않습니다. `Ctrl+C`는 실행 중인 포그라운드 명령에만 적용되며 백그라운드 프로세스를 죽이는 기능은 없으니 `kill`을 쓰세요. `bg:N`이 있는 채로 종료하면 확인 창(기본 ‘아니오’)을 거치며 승인해도 프로세스를 죽이지 않고 앱만 끝냅니다. 이후 그 프로세스가 출력을 쓰면 SIGPIPE 등의 영향을 받을 수 있습니다. `cmd > /dev/null 2>&1 &`처럼 출력 파이프를 잡지 않는 명령은 일반 명령처럼 바로 끝나고 `bg:N`에 세지 않습니다.
-
-### 종료 시 경로를 셸에 전달 (`--cwd-file`)
-
-`sel --cwd-file 경로`(또는 `SEL_CWD_FILE`, 옵션이 우선)로 실행하면 정상 종료할 때 활성 패널의 경로를 원시 바이트(개행 없음)로 그 파일에 씁니다. 같은 디렉터리의 임시 파일에 쓰고 rename하며, 쓰기에 실패해도 종료를 막지 않고 stderr에 경고만 냅니다. 비정상 종료에서는 쓰지 않고 옵션이 없으면 아무 파일도 만들지 않습니다. 셸 래퍼 예시입니다.
-
-```sh
-# bash / zsh (~/.bashrc, ~/.zshrc)
-sel() {
-  local tmp; tmp="$(mktemp)" || return
-  command sel --cwd-file "$tmp" "$@"
-  if [ -s "$tmp" ]; then local d; d="$(cat "$tmp")"; [ -d "$d" ] && [ "$d" != "$PWD" ] && cd -- "$d"; fi
-  rm -f -- "$tmp"
-}
-```
-
-```fish
-# fish (~/.config/fish/functions/sel.fish)
-function sel
-    set -l tmp (mktemp)
-    command sel --cwd-file $tmp $argv
-    if test -s $tmp
-        set -l d (cat $tmp)
-        test -d $d; and test $d != $PWD; and cd $d
-    end
-    rm -f $tmp
-end
-```
-
-### 내장 cd
-
-`cd`는 홈으로, `cd -`는 직전 경로로 이동합니다. `cd ~/문서`, `cd "한글 폴더"`처럼 인자가 하나인 상대·절대 경로도 처리합니다. 인자가 여러 개이거나 아래 문자 또는 개행이 있으면 셸에 위임합니다. 예를 들어 `cd src && pwd`는 셸에서 경로만 출력하고 패널 위치를 바꾸지 않습니다.
-
-```text
-& | ; < > ( ) $ ` \ *
-```
-
-## 압축 파일 탐색
-
-로컬의 `.zip`, `.jar`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`/`.tbz2`/`.tbz`, `.tar.xz`/`.txz`, `.tar.zst`/`.tzst`, `.7z`, `.rar` 파일에서 **Enter**(또는 명령줄의 `cd 파일`)를 누르면 디렉터리처럼 들어가 탐색합니다. `..`나 `Ctrl+PgUp`으로 나오면 압축 파일이 있던 로컬 디렉터리의 그 파일에 커서가 돌아옵니다. 압축 안에서는 제목에 압축 위치가 보이고 오른쪽 끝에 `[압축]` 배지가 붙습니다. 확장자가 다르거나 없는 파일은 팔레트의 `OpenAsArchive`(압축 파일로 열기)로 내용(매직 바이트)을 기준으로 열 수 있습니다. 확장자와 내용이 어긋나면 열지 않고 알립니다. 큰 `.tar.gz`는 처음 한 번 순차 색인이 필요해 `압축 색인 중… N개`가 표시되며 `Esc`로 바로 취소할 수 있습니다. 색인은 캐시하므로 같은 파일을 다시 열거나 반대 패널에서 열 때는 다시 읽지 않습니다.
-
-지원 형식과 필요한 도구는 다음과 같습니다. bzip2·xz·zstd·7z·rar는 새 의존성 없이 **시스템에 설치된 명령**을 셸을 거치지 않고 실행해 읽습니다. 도구가 없으면 `이 형식은 'xz' 명령이 필요합니다. 설치하세요`라고 알리고 열지 않습니다.
-
-| 형식 | 확장자 | 필요한 명령 |
-|------|--------|-------------|
-| zip, jar | `.zip` `.jar` | 없음(내장) |
-| tar, tar+gzip | `.tar` `.tar.gz` `.tgz` | 없음(내장) |
-| tar+bzip2 | `.tar.bz2` `.tbz2` `.tbz` | `bzip2` |
-| tar+xz | `.tar.xz` `.txz` | `xz` |
-| tar+zstd | `.tar.zst` `.tzst` | `zstd` |
-| 7z, rar | `.7z` `.rar` | `7z`(없으면 `7za`, `7zz`) |
-
-명령 경로는 `PATH`에서 찾으며 설정 `[archive] tools = { xz = "/opt/bin/xz", "7z" = "/usr/bin/7zz" }`로 덮어쓸 수 있습니다(경로 문자열만, 인자는 쓸 수 없고 잘못된 값은 경고 후 `PATH` 탐색). 단독 `.bz2`/`.xz`/`.gz` 파일은 계속 지원하지 않습니다. 확장자는 내용(매직 바이트)과 함께 확인합니다.
-
-- **7z/rar 제한**: 색인은 `7z l -slt`의 목록을, 읽기는 항목마다 `7z e -so`를 씁니다. **솔리드 7z는 항목 하나를 읽을 때도 앞쪽을 풀어야 해서 느릴 수 있고**, 여러 항목을 복사하면 항목마다 도구를 실행합니다. **RAR은 설치된 7z 빌드가 RAR을 지원할 때만** 열립니다. 목록(헤더)까지 암호화된 압축은 열지 않고, 암호화된 항목은 목록에 `!`로 보이지만 읽을 때 이유를 알립니다. 압축 안의 링크는 건너뛰고, 이름에 개행이 있는 항목은 목록 형식을 속일 수 있어 안전하지 않은 항목으로 숨깁니다.
-- 도구 프로세스는 취소·종료·오류 때 반드시 `kill`+`wait`로 정리하며, 도구가 실패하면 표준 오류의 마지막 줄을 오류 문구에 붙입니다.
-- **읽기 전용**입니다. 압축 안에서 삭제·이동·이름 변경·새 폴더·편집·붙여넣기(압축을 대상으로 한 복사)와 셸 명령·찾기는 이유를 알리고 실행하지 않습니다. 보기(`F3`)는 항목을 임시 파일(0600, 전용 디렉터리 0700)로 꺼내 뷰어에 넘기고 뷰어가 끝나면 지웁니다. 기본 상한은 64 MiB입니다.
-- **해제는 복사입니다.** 반대 패널(로컬)에 복사하면 마크한 여러 항목과 폴더를 재귀로 풉니다. 충돌·진행률·취소는 일반 복사와 같고, `.tar.gz`는 여러 항목을 한 번의 스캔으로 처리합니다.
-- **보안 동작**: `../`, 절대 경로, 윈도 경로 구분자(`\`), 드라이브 접두, NUL이 있는 이름은 색인에서 제외하고 개수만 알립니다. 압축 안의 심볼릭 링크는 만들지 않고 건너뛰며 완료 요약에 ` · 링크 N개 건너뜀`으로 알립니다. 이미 있는 대상 경로가 심볼릭 링크이면 따라가 쓰지 않습니다. 선언 크기와 실제 스트림 길이가 어긋나거나 체크섬이 틀리면 오류로 처리하고 부분 파일을 지웁니다. 압축 폭탄은 상한에서 중단합니다. 대상 권한은 `mode & 0o777`(setuid 제거)이며 수정 시각을 적용합니다. 암호화·미지원 방식 항목은 목록에 보이지만 읽을 때 이유를 알립니다.
-- **CP949 이름 복원**: 한국어 환경에서 만든 zip(UTF-8 플래그 없음)과 tar의 비UTF-8 이름은 `name_encoding = "auto"`(기본)에서 CP949로 엄격하게 해석해 한글로 보여 주고 해제합니다. 한 글자라도 변환할 수 없으면 그 이름은 원시 바이트로 보존합니다(표시는 손실 변환, 해제는 원시 바이트 이름). 이미 UTF-8인 이름은 건드리지 않으며, 변환한 항목이 있으면 목록 아래에 `이름 N개를 CP949로 해석했습니다`를 알립니다. 변환 결과에도 안전 규칙(`..`, 절대 경로 등)을 그대로 적용합니다. 이미 열린 압축에는 설정 변경이 반영되지 않고 새로 여는 압축부터 적용됩니다.
-
-```toml
-[archive]
-max_entries = 200000             # 색인 항목 수 상한 (넘으면 잘림 안내)
-max_extract_bytes = 8589934592   # 한 번의 해제 총 크기 상한 (8 GiB)
-max_file_bytes = 4294967296      # 파일 하나의 크기 상한 (4 GiB)
-view_max_bytes = 67108864        # F3 보기 상한 (64 MiB)
-name_encoding = "auto"           # 비UTF-8 이름: "auto"(CP949 시도) | "utf8"(변환 안 함) | "cp949"
-```
-
-## 오류 로그
-
-상태 줄에서 사라진 오류는 아래 명령으로 다시 볼 수 있습니다. 오늘 오류가 없으면 파일이 없을 수 있습니다.
-
-```sh
-log_dir="${XDG_STATE_HOME:-$HOME/.local/state}/sel/logs"
-tail -n 50 "$log_dir/error-$(date +%F).log"
-```
-
-- SFTP 연결 시도 실패·연결 끊김·목록 읽기, 압축 열기, 파일 작업, 명령 실행기와 서브셸 시작 오류를 기록합니다. 접속 실패에는 검증을 마친 `user@host:port`와 오류 사유가 표시됩니다. 인증 응답과 입력한 명령, 명령 출력은 기록 대상에서 제외합니다. 파일명이나 서버 주소 등은 포함될 수 있으므로 공유 전에 확인하세요.
-- 현지 날짜별로 `error-YYYY-MM-DD.log` 파일에 추가합니다. 새 로그 디렉터리 권한은 `0700`, 파일은 `0600`입니다. 실행 시와 실행 중 날짜 변경 시 오늘과 이전 6일보다 오래된 로그를 정리합니다. 프로그램이 꺼져 있는 동안 만료된 파일은 다음 실행 시 정리합니다.
-- 로그를 기록하거나 정리하지 못하면 종료할 때 경고합니다.
-
-## 원격 SFTP
-
-시스템의 `ssh`(OpenSSH 클라이언트)가 필요합니다. sel은 `ssh -s sftp`를 자식 프로세스로 띄워 SFTP v3 프로토콜을 직접 구현하며 새 의존성은 없습니다. `~/.ssh/config`의 호스트 별칭, 에이전트, `known_hosts`는 모두 시스템 `ssh`가 처리합니다.
-
-### 연결
-
-- **Connect 대화상자**: classic `Ctrl+K`, mac·remote는 팔레트(`Ctrl+P` / `Ctrl+G`, `Esc 9`)에서 `연결`(`Connect`)을 선택합니다. 대상은 `[ssh://|sftp://][user@]host[:port][/경로]` 또는 `~/.ssh/config` 별칭이며, 즐겨찾기 목록이 함께 보이고 빠른 필터와 같은 질의로 좁힙니다. 입력이 올바른 대상 형식이면 입력값이, 목록을 직접 골랐으면 선택한 즐겨찾기가 쓰입니다.
-- 명령줄에서 `cd sftp://user@host/경로`로도 연결합니다. 접속 중에는 패널에 접속 중 표시가 나오고 `Esc`로 취소합니다(자식 `ssh`를 바로 종료).
-- `Disconnect`(연결 끊기, 팔레트)는 그 연결을 쓰는 패널을 마지막 로컬 디렉터리로 되돌리고 연결을 닫습니다. 연결 중인 패널에는 `[SFTP]` 배지가 붙습니다. 양쪽 패널이 같은 대상에 접속하면 연결을 공유합니다.
-- `--cwd-file`에는 마지막 **로컬** 위치가 기록됩니다.
-
-### 인증과 호스트 키
-
-- 기본으로 **대화형 인증을 허용**합니다. SSH 키나 ssh-agent로 인증되면 암호 입력 없이 연결됩니다. 설정 파일에는 비밀번호나 키 내용을 둘 수 없고 즐겨찾기의 `identity`는 키 파일 경로만 받습니다.
-- **호스트 키 검증은 시스템 `ssh`에 위임**하며 sel은 `StrictHostKeyChecking` 등을 바꾸지 않습니다(우회 옵션 없음). **처음 접속하는 호스트는 먼저 터미널에서 `ssh 호스트`로 한 번 접속해 호스트 키를 등록**하세요. 등록되지 않았거나 바뀐 경우 sel은 `호스트 키를 확인할 수 없습니다. 터미널에서 'ssh …'으로 한 번 접속해…`라는 안내를 표시합니다.
-- 대상 문자열은 `ssh`를 실행하기 전에 검증합니다(`-`로 시작하는 호스트, 공백·제어문자, `-oProxyCommand=…` 형태는 거절). 인자는 항상 개별 인자로 전달하고 셸을 거치지 않으며 임의 `-o` 옵션 전달은 제공하지 않습니다. 원격이 보낸 파일명은 제어 문자를 제거해 표시하고, 상위 이동·`/` 포함·1024바이트 초과 이름은 무시합니다.
-
-### 대화형 인증(기본 활성화)
-
-SSH가 요청하면 암호·패스프레이즈·키보드 대화형 응답·호스트 키 확인(`yes/no`)을 sel 안의 대화상자로 묻습니다. 서버가 암호 인증을 허용하지 않으면 암호 입력창이 뜨지 않을 수 있습니다.
-
-- **끄기**: `[remote]`에 `interactive_auth = false`를 지정하면 `BatchMode=yes`로 연결합니다. 전역 설정이 꺼져 있어도 즐겨찾기의 `interactive = true`는 해당 대상과 키에 대화형 인증을 허용합니다. 전역 설정이 켜져 있으면 모든 접속에서 허용합니다.
-- **동작**: sel이 `ssh`에 `SSH_ASKPASS=<sel 자신>`, `SSH_ASKPASS_REQUIRE=force`를 주고 `BatchMode`를 빼며 `NumberOfPasswordPrompts=3`을 씁니다. ssh가 프롬프트를 띄우려 할 때 실행한 sel(askpass 모드, 환경변수 `SEL_ASKPASS_SOCK`·`SEL_ASKPASS_TOKEN`이 있고 인자가 정확히 하나일 때만 진입, TUI·설정·히스토리를 읽지 않음)이 접속 시도마다 만든 사용자 전용(0700 디렉터리, 0600 Unix 소켓) 통로로 질문을 앱에 전달합니다. 소켓은 1회용 토큰이 맞아야 응답하며 접속이 끝나면(성공·실패·취소) 지웁니다.
-- **사용법**: 접속하면 `원격 인증` 대화상자가 뜨고 패널에는 `(인증 대기)`가 표시됩니다. password/passphrase/verification code 같은 질문은 입력한 글자 대신 `●`만 보이며(알 수 없는 질문도 안전하게 마스킹) `Enter` 확인, `Esc`(또는 `Ctrl+C`) 취소는 접속 전체를 중단합니다. 호스트 키 확인은 지문이 보이는 예/아니오 대화상자이고 기본은 `아니오`이며 `y` 또는 `Tab`으로 `예`를 고른 뒤 `Enter`할 때만 ssh에 `yes`를 전달합니다(자동 수락 없음). 입력 중에도 화면에 내용이 나타나지 않고 명령 히스토리에 기록되지 않으며, 틀리면 최대 3번 다시 묻고 실패하면 `인증에 실패했습니다: 입력한 암호/응답이 올바르지 않습니다`를 표시합니다.
-- **보안 주의**: 입력한 응답은 설정·히스토리·로그·오류 메시지·화면·ssh 명령줄·자식 환경 어디에도 남기지 않으며(시험으로 `/proc` 명령줄·환경과 임시 파일을 검사), 앱은 응답을 바이트 배열로만 다루고 쓴 뒤 0으로 덮어씁니다. 다만 이것은 최선의 노력입니다. 터미널·커널·입력 이벤트 버퍼에 남은 사본까지 지울 수는 없습니다. 접속하는 동안 ssh 프로세스 환경에는 소켓 경로와 1회용 토큰이 있고(같은 사용자만 읽을 수 있음) 암호는 없습니다. 접속 대기 제한은 사용자 입력 시간을 감안해 최대 10분입니다.
-- **한계**: 이 개발 환경에서는 계정 암호 인증(PAM)을 쓸 수 없어 **패스프레이즈가 걸린 키**로 같은 askpass 경로를 검증했습니다. 실제 계정 암호·키보드 대화형(OTP 등)·FIDO 키 확인은 사용자 환경에서 확인이 필요합니다(OpenSSH 8.4 이상의 `SSH_ASKPASS_REQUIRE` 필요). 접속이 맺어진 뒤에 ssh가 다시 묻는 경우(재인증)는 지원하지 않으며, 끊긴 연결을 다시 접속하면 새로 묻습니다.
-
-### 작업
-
-원격 패널에서 탐색, 보기(`F3`), 편집(`F4`), 복사(양방향, 원격↔원격 포함), 삭제, 새 폴더, 이름 변경, 이동을 쓸 수 있습니다. 목록은 워커 스레드에서 읽으므로 원격이 느려도 키 입력은 멈추지 않으며 모든 작업은 취소할 수 있습니다.
-
-- **다운로드**(원격 → 로컬)와 **업로드**(로컬 → 원격)는 일반 복사(`F5`)이며 충돌 대화상자와 진행률을 그대로 씁니다. 업로드는 대상 옆 `.이름.sel-part` 임시 파일에 쓴 뒤 이름을 바꿔 확정하며(서버가 `posix-rename`을 지원하면 원자적), 취소·오류 시 임시 파일을 지웁니다.
-- 삭제(폴더 재귀)·새 폴더·이름 변경은 서버에서 직접 실행합니다. **이동**(`F6`)은 같은 연결 안이면 서버의 rename으로, 로컬과 원격 사이면 복사 후 원본 삭제로 처리합니다.
-- **원격 ↔ 원격 복사·이동**: 다른 서버 사이든 같은 서버 안이든 지원합니다. 로컬을 거치지 않고 읽는 즉시 쓰는 스트리밍이라 임시 디스크를 쓰지 않습니다(메모리는 두 파이프라인 창 크기). 이동은 복사가 모두 성공한 항목만 원본을 지우며, 취소하면 양쪽의 `.sel-part`를 정리합니다. 확인 대화상자에 `sftp 서버(A)에서 서버(B)로`처럼 방향이 표시됩니다.
-- 확인 대화상자에는 대상 서버 이름이 표시됩니다.
-
-### 원격 파일 편집(F4)
-
-원격 파일에서 `F4`를 누르면 임시 폴더로 내려받아 `$VISUAL`/`$EDITOR`로 엽니다. 편집기를 닫으면 다음을 합니다.
-
-1. 내려받은 임시 파일의 변경 여부를 검사합니다(수정 시각·크기·내용 해시 중 하나라도 다르면 변경). **변경이 없으면 아무것도 묻지 않고** 임시 파일을 지웁니다.
-2. 변경이 있으면 `원격 파일 '이름'이(가) 수정되었습니다. 서버에 저장하시겠습니까?`(`저장`/`버리기`, 기본 저장)를 묻습니다. 버리면 서버는 그대로입니다.
-3. 저장하기 직전에 서버의 파일을 다시 조회해 내려받은 뒤 서버 쪽에서 바뀌었는지(수정 시각·크기, 삭제 포함) 확인합니다. 바뀌었으면 `서버의 파일이 편집 중에 변경되었습니다. 덮어쓰시겠습니까?`를 **기본 아니오**로 한 번 더 묻습니다.
-4. 업로드는 임시 이름에 쓴 뒤 교체하며(원자적 교체) 기존 권한을 유지하고, 끝나면 임시 파일을 지웁니다.
-
-주의:
-
-- 저장하지 못하면(연결 끊김, 권한 없음, 덮어쓰기 거부, 업로드 취소) **임시 파일을 지우지 않고 보존**하며 오류 대화상자에 경로를 알립니다(`sel-keep-…` 폴더). 직접 복구한 뒤 지우세요. 정상 종료 때 자동으로 지워지지 않습니다.
-- 파일 크기가 `[remote] edit_max_bytes`(기본 16 MiB)를 넘으면 편집하지 않습니다.
-- 압축 파일 안의 파일은 여전히 편집할 수 없습니다(복사한 뒤 편집).
-- 편집기가 실행되지 않으면(명령 없음 등) 오류만 표시하고 아무것도 저장하지 않습니다.
-- 편집기가 열려 있는 동안 서버 쪽 변경을 감지하는 것은 저장 직전의 한 번뿐입니다(파일 잠금은 없습니다).
-
-### 끊김과 재연결
-
-네트워크가 끊기거나 `ssh`가 종료되거나 요청이 연속 세 번 시간 초과되면 해당 연결을 쓰는 패널에 끊김이 표시되고(목록은 유지) 진행 중이던 작업은 오류 대화상자로 전환됩니다. **같은 대상으로 `Connect`를 다시 실행하면 재연결**되어 그 연결을 쓰는 모든 패널이 새로고침되며, 오류 대화상자의 `다시 시도`는 재연결한 뒤에만 성공합니다. 종료할 때 모든 자식 `ssh`를 정리합니다.
-
-### 설정
-
-```toml
-[remote]
-connect_timeout_secs = 10    # 접속 대기
-request_timeout_secs = 30    # 요청 응답 대기
-read_chunk_kib = 32          # 읽기 청크 (4~128)
-inflight = 8                 # 동시 요청 수 (1~32)
-max_entries = 200000         # 원격 목록 항목 상한
-edit_max_bytes = 16777216    # 원격 파일 편집(F4)으로 내려받을 최대 크기(바이트)
-interactive_auth = true      # 기본값. false로 설정하면 대화형 인증 끄기
-ssh_config = "~/.ssh/config.sel"   # 선택: ssh -F 로 전달할 파일
-
-[[remote.bookmarks]]
-name = "개발 서버"
-target = "dev@example.com:2222"
-path = "/srv/app"            # 선택: 시작 경로
-identity = "~/.ssh/id_ed25519"   # 선택: 키 파일 경로만 (-i, IdentitiesOnly)
-interactive = false          # 선택: 전역 설정이 꺼져 있어도 true면 이 접속에서 대화형 인증 사용
-```
-
-## 서브셸 (`Ctrl+]`)
-
-`Ctrl+]`(팔레트의 `서브셸`)를 누르면 진짜 셸(`[subshell] shell` > `$SHELL` > `/bin/sh`)이 터미널의 일반 화면에서 열립니다. 환경변수·별칭·히스토리·작업 제어·`vim`/`less` 같은 대화형 프로그램이 그대로 동작하고, 셸 안에서 `Ctrl+]`를 다시 누르면 패널로 돌아옵니다(그 키만 가로채고 나머지 입력은 그대로 셸에 전달). 전환해도 셸은 살아 있어 상태가 유지되고(이 셸은 `Ctrl+O` 출력 기록과 별개입니다), 셸이 끝나면(`exit`, `Ctrl+D`) 패널에 `서브셸이 종료되었습니다(종료 코드 N)`를 알린 뒤 다음 진입 때 새 셸을 시작합니다.
-
-- **패널 → 셸**: 진입할 때 셸이 프롬프트에서 대기 중이고 활성 패널이 로컬이면 ` cd -- '경로'`를 입력해 이동합니다(앞 공백은 `HISTCONTROL=ignorespace` 사용자의 히스토리 제외용, 제어 문자가 든 경로는 주입하지 않음). 셸이 작업을 실행 중이면 보내지 않습니다.
-- **셸 → 패널**: 복귀할 때 셸의 현재 디렉터리(`/proc`)로 활성 로컬 패널을 옮깁니다. 활성 패널이 원격·압축이면 패널을 옮기지 않습니다.
-- **종료**: `sel`을 종료하면 셸이 정리됩니다(`SIGHUP` 후 200ms 뒤 셸 그룹 `SIGKILL`). 셸에서 작업이 실행 중이면 종료 확인에 `서브셸에서 실행 중인 작업이 있습니다. 종료하면 중단됩니다`가 추가됩니다.
-- 서브셸 안에서 `sel`을 다시 실행해 서브셸을 열려고 하면(`SEL_SUBSHELL`) 거절합니다. 서브셸 밖에서 실행한 `sel`은 정상입니다.
-- 패널 화면 동안 셸이 낸 출력은 `buffer_kib`만큼 보관했다가 다시 들어갈 때 한 번에 재생하고, 전체 화면 프로그램(`vim`, `less`, `htop` 등)에는 `SIGWINCH`를 보내 다시 그리게 합니다.
-- 동작 방식: 패널은 대체 화면, 셸은 터미널의 일반 화면을 그대로 사용하고 `sel`이 PTY를 통해 입출력을 중계합니다(화면 에뮬레이터 없음). 창 크기를 바꾸면 셸에 전달됩니다.
-- 동기화 조건: 패널 → 셸은 `cd_on_enter`가 켜져 있고 셸이 한가하며 활성 패널이 로컬일 때, 셸 → 패널은 `sync_cwd`가 켜져 있고 `/proc`이 있을 때(Linux)만 동작합니다.
-
-```toml
-[subshell]
-shell = ""            # 비우면 $SHELL, 없으면 /bin/sh
-cd_on_enter = true    # 진입 시 셸이 한가하면 활성 패널 경로로 cd
-sync_cwd = true       # 복귀 시 셸의 현재 디렉터리로 패널 이동
-buffer_kib = 1024     # 패널 화면 동안 셸 출력 보관량(64~16384)
-```
-
-설정을 다시 읽으면 `shell`·`buffer_kib`는 다음 기동부터, 나머지는 다음 진입부터 적용됩니다. `Ctrl+]`가 터미널에 닿지 않는 환경(일부 원격 터미널)은 `--keytest`로 확인(`ctrl+] (ctrl+5)`로 표시)하고 `[keys]`로 바꾸거나 팔레트를 쓰세요.
-
-서브셸 제한: 셸 입력은 항상 전체 화면 전환(`Ctrl+]`)으로 합니다. 패널 위의 오버레이는 읽기 전용 미리보기뿐입니다(아래 `서브셸 화면 오버레이`). 패널 화면 동안 셸이 낸 출력은 다시 들어갈 때 한꺼번에 재생되고, 보관 한도를 넘은 앞부분은 버려져 재생이 이스케이프 시퀀스 중간에서 시작할 수 있으며, 전체 화면 앱은 `SIGWINCH` 재그림에 의존합니다. 이 환경에서는 `bash`와 `dash`(`sh`)만 시험했고 `zsh`·`fish`는 확인하지 못했습니다(`-i`로 기동하는 것은 같습니다). 셸 화면 중에 `Ctrl+]` 뒤에 같은 입력 덩어리로 들어온 바이트는 키 이벤트로 해석해 패널에 되돌리며 해석하지 못하는 시퀀스는 버립니다. 비Linux에서는 셸 → 패널 cwd 동기화가 없습니다. `read` 같은 셸 내장 대기 중에는 한가하다고 판단해 `cd`를 입력할 수 있습니다. `sel` 자체가 `SIGKILL`/`SIGTERM`을 받는 경우의 터미널 복원은 이전과 같이 처리하지 않지만, PTY가 닫히므로 셸에는 `SIGHUP`이 전달됩니다.
-
-### 서브셸 화면 오버레이 (`서브셸 화면 보기`)
-
-패널 화면을 떠나지 않고 서브셸의 **현재 화면**을 읽기 전용으로 겹쳐 봅니다. sel 이 서브셸의 출력 스트림을 내장 최소 VT 에뮬레이터에 계속 먹여 화면 격자를 유지하고, 오버레이가 그 격자를 패널 영역 위에 그립니다(셸이 계속 출력하면 100ms 주기로 갱신).
-
-- **여는 법**: 기본 키 `Ctrl+\`(서브셸 키 `Ctrl+]`와 같은 제어 문자 계열이라 도달성이 같을 가능성이 높습니다. 터미널은 이를 `ctrl+4`로 보고하며 같은 키로 처리합니다)를 누르거나 팔레트(`F9`/`Esc 9`)에서 `서브셸 화면 보기`를 고릅니다. 도달하지 않는 환경이면 `sel --keytest`로 확인한 다른 키를 `[keys]` 아래 `"f12" = "shell_peek"`처럼 지정하세요. 오버레이가 열린 상태에서 `Ctrl+\`를 다시 누르면 닫힙니다.
-- **닫는 법**: 아무 키나 누르면 닫히고(그 키는 패널에 전달되지 않음) 패널 상태는 그대로입니다. `Ctrl+]`는 닫으면서 서브셸 화면으로 전환합니다. 셸에 입력할 수는 없습니다.
-- 서브셸이 실행 중이 아니면 `서브셸이 실행 중이 아닙니다. Ctrl+]로 시작하세요`를 알립니다.
-- 오버레이가 격자보다 작으면 왼쪽 위 기준으로 자르고 행은 아래쪽(쓰인 마지막 행/커서 행)을 우선해 보여 줍니다.
-- **제한**: 읽기 전용입니다. 전체 VT 호환이 아니라 자주 쓰는 시퀀스(인쇄·커서 이동·지우기·줄 삽입/삭제·스크롤 영역·SGR 색/굵게/밑줄/반전·대체 화면·커서 표시·제목)만 해석하고 나머지(마우스·DEC 특수 모드·이미지 프로토콜 등)는 무시합니다. 스크롤백이 없어 지나간 출력은 볼 수 없고(현재 화면 크기만), 결합 문자(폭 0)는 표시하지 않으며 선 그리기 문자는 ASCII(`+ - |`)로 근사합니다. 서브셸 창 크기는 마지막으로 서브셸 화면에 있던 터미널 크기를 따릅니다.
-
-## 비로컬 위치에서의 제한
-
-압축 안이나 원격 위치에서는 다음 기능을 쓸 수 없으며, 키를 누르면 무반응이 아니라 이유가 상태 줄에 표시됩니다.
-
-- 셸 명령 실행, 실행 파일 실행, 재귀 찾기(이름·내용)는 로컬 위치에서만 동작합니다.
-- 편집(`F4`)은 로컬 파일과 원격 파일에서 됩니다(원격은 내려받아 편집 후 업로드). 압축 파일 안의 파일은 편집할 수 없습니다.
-- 압축은 읽기 전용이라 쓰기 계열 작업과 압축을 대상으로 하는 복사는 거절합니다.
-- 빠른 필터, 정렬, 선택, 히스토리, 팔레트는 비로컬 위치에서도 동작합니다.
-
-## 알려진 제한
-
-- 삭제는 영구 삭제이며 휴지통이 없습니다. 덮어쓰기 전 대상을 다시 검사하지만 최종 검사와 `rename` 사이의 외부 변경은 원자적으로 막지 않습니다.
-- 출력 로그는 최대 10,000줄과 8 MiB(텍스트와 스타일 구간 근사)로 유지합니다. 개행 없는 긴 비ASCII 출력도 줄바꿈 결과를 증분 캐시하므로 스트리밍과 스크롤이 입력 크기에 비례해 느려지지 않습니다. 다만 창 폭을 바꾼 직후 스크롤하면 전체 행 수를 한 번 다시 계산합니다.
-- ANSI는 SGR만 반영합니다. 기울임·취소선·깜박임(3, 5, 9)과 콜론 하위 매개변수 색은 무시하고, 커서 이동·화면 지우기로 그리는 전체 화면 프로그램은 캡처로 쓸 수 없으니 대화형 목록에 추가하세요. 셸 별칭은 적용되지 않습니다.
-- 백그라운드 프로세스를 죽이는 기능은 없습니다. 출력에 줄바꿈이 없는 백그라운드 프로세스의 출력은 줄이 완성되거나 끝날 때까지 보이지 않습니다.
-- 검색은 UTF-8 텍스트만 다루고 심볼릭 링크를 따라가지 않으며 결과에서 편집기로 바로 열지 못합니다. 히스토리는 다른 세션과 실시간으로 공유하지 않습니다.
-- 16색과 256색 변환은 고정된 기준 색표를 쓰므로 터미널에서 팔레트를 바꿨다면 실제 색이 다를 수 있습니다.
-- macOS와 Antigravity Remote의 실제 키 전달과 대화형 실행 후 화면 복원은 사용자 환경에 따라 달라집니다. 신규 키(`Ctrl+D`, `F2`, `Ctrl+X` 등)의 도달 여부는 `sel --keytest --keys <프로파일>`로 확인하고, 선점된 키는 `[keys]`로 바꾸거나 Esc 조합·팔레트를 쓰세요.
-
-- **압축**: `.tar.bz2`·`.tar.xz`·`.tar.zst`·`.7z`·`.rar`는 시스템 도구가 있어야 열립니다(위 표). RAR의 실제 열기는 이 환경에서 검증하지 못했습니다(고정 출력 파서 시험만 수행). CP949에 없는 문자가 섞인 비UTF-8 이름은 복원하지 못하고 원시 바이트로 보존합니다(화면에는 손실 변환한 글자). 일본어·중국어 코드페이지(Shift_JIS, GBK 등)는 지원하지 않습니다. 암호화 zip은 목록만 볼 수 있습니다. 압축 내부를 수정·생성할 수 없습니다.
-- **원격**: 암호·키보드 대화형 인증은 `interactive_auth`를 켠 접속에서만 되며(기본 켜짐, 실제 계정 암호는 이 환경에서 검증하지 못함) 재인증은 지원하지 않습니다. 오류 대화상자가 열려 있는 동안에는 화면에서 재연결할 수 없으니 대화상자를 닫은 뒤 `Connect`를 다시 실행하세요. 업로드가 끊기거나 서버가 죽으면 서버에 `.이름.sel-part` 잔재가 남을 수 있습니다. `posix-rename`을 지원하지 않는 서버에서는 기존 파일을 지운 뒤 이름을 바꾸므로 그 사이는 원자적이지 않습니다. 작은 파일이 많은 디렉터리의 재귀 복사는 파이프라인에도 한계가 있어 느릴 수 있습니다.
-- 보기용 임시 폴더 정리(`sel-<pid>`)는 `/proc`이 있는 환경(Linux)에서 죽은 프로세스를 판별합니다. `/proc`이 없는 macOS 등에서는 비정상 종료로 남은 임시 폴더를 자동으로 지우지 않습니다.
-
-## 목표
-
-SSH를 포함한 터미널에서 빠르게 동작하는 좌우 듀얼 페인 파일 관리자를 제공합니다. NC/MC 방식의 키보드 탐색과 파일 관리, 즉시 실행, Ctrl+O 출력 확인, Ctrl+] 서브셸을 지원하고 한글 표시와 환경별 키 차이를 처리합니다.
-
-## 초기 계획과 진행 상태
-
-### Phase 1 — MVP 구현 완료
-
-- 좌우 디렉터리 탐색과 Tab 전환, 이름·크기·수정 시각·권한 표시
-- 복사·이동·삭제·이름 변경·새 디렉터리 생성, 다중 선택, 정렬과 숨김 표시
-- 실행 파일과 외부 편집기 연동, 셸 명령, 출력 기록, 세 가지 키 프로파일
-
-### Phase 2a — 완료(2026-12-22 종료)
-
-- 설정 파일, 키 덮어쓰기, 사용자 테마와 `ReloadConfig`
-- 빠른 필터, 재귀 이름 검색과 내용 검색 (한글 초성·글롭·부정 질의)
-- 명령 히스토리, ANSI 색 출력, 백그라운드 명령 처리, 종료 시 경로 전달, 대화형 목록 설정
-
-요구사항별 상태와 검증 근거, 사용자 실환경 확인 절차는 [Phase 2a 요약](docs/phase2/03-implementation/summary.md)에 정리했습니다.
-
-### Phase 2b — 완료(2026-12-22 종료)
-
-- VFS 계층(패널 위치를 로컬 경로가 아닌 위치 + 파일시스템 추상화로 일반화, 로컬 동작은 그대로)
-- 압축 파일(`.zip`, `.tar`, `.tar.gz`/`.tgz`, 시스템 도구를 쓰는 `.tar.bz2`·`.tar.xz`·`.tar.zst`·`.7z`·`.rar`) 탐색·열람·해제(읽기 전용, 보안 검증 포함)
-- 원격 SFTP 탐색·열람·편집(F4)·다운로드·업로드·원격↔원격 복사/이동·삭제·이름 변경, 즐겨찾기, 끊김 감지와 재연결
-
-요구사항별 상태와 검증 근거, 사용자 실환경 확인 절차는 [Phase 2b 요약](docs/phase2b/03-implementation/summary.md)에 정리했습니다.
-
-### Phase 2c — 완료(2026-12-22 종료)
-
-- PTY 서브셸(`Ctrl+]`): 진짜 셸의 일반 화면 전환·입출력 중계, 패널 ↔ 셸 cwd 동기화, `[subshell]` 설정, 종료 시 정리와 확인, 터미널 복원
-
-요구사항별 상태와 검증 근거, 사용자 실환경 확인 절차는 [Phase 2c 요약](docs/phase2c/03-implementation/summary.md)에 정리했습니다.
-
-### Phase 2d — 완료(2026-12-22 종료)
-
-- 원격↔원격 복사·이동(다른 서버 사이·같은 서버 안, 스트리밍 중계)과 원격 파일 편집(`F4`, 저장 전 변경 확인·충돌 방지)
-- 추가 압축 형식 `.tar.bz2`·`.tar.xz`·`.tar.zst`·`.7z`·`.rar`(시스템 도구 경유, 새 의존성 없음)
-- SSH 대화형 인증(`SSH_ASKPASS` 브리지, 선택 사용): 암호·패스프레이즈·키보드 대화형 응답·호스트 키 확인을 대화상자로 입력
-
-요구사항별 상태와 검증 근거, 최종 점검 수치, 사용자 실환경 확인 절차는 [Phase 2d 요약](docs/phase2d/03-implementation/summary.md)에 정리했습니다.
-
-### Phase 2f — 완료(2026-12-22 종료)
-
-- 실행 중 키 프로파일 변경: 팔레트 `키 프로파일 변경` → 선택 대화상자(`Enter` 이번 실행에만, `s` 설정 파일에 저장). 자세한 규칙은 `키 프로파일` 절의 `실행 중에 프로파일 바꾸기`를 보세요.
-
-요구사항별 상태와 최종 점검, 사용자 확인 절차는 [Phase 2f 요약](docs/phase2f/03-implementation/summary.md)에 정리했습니다.
-
-### Phase 2e — 완료(2026-12-22 종료)
-
-- 서브셸 화면 오버레이(`Ctrl+\`, 팔레트 `서브셸 화면 보기`): 자체 최소 VT 에뮬레이터로 서브셸 화면을 유지하고 패널 위에 읽기 전용으로 띄웁니다. 입력은 `Ctrl+]`로 서브셸에 전환해서 합니다.
-
-요구사항별 상태와 점검 수치는 [Phase 2e 요약](docs/phase2e/03-implementation/summary.md)에 정리했습니다.
-
-### Phase 2g — 완료(2026-12-22 종료)
-
-- 클라이언트 OS별 키 세트 `remote-win`(Ctrl+문자 미사용)·`remote-mac`(충돌 키 제거)과 키 도달 점검 모드 `sel --keytest --check <프로파일>`. 예약 키 표는 설계자의 추정이므로 각 PC에서 점검 결과로 확정합니다.
-
-요구사항별 상태와 점검 수치는 [Phase 2g 요약](docs/phase2g/03-implementation/summary.md)에 정리했습니다.
-
-### 남은 계획
-
-계획이 확정된 것은 없고, 아래는 현재 지원하지 않거나 이 개발 환경에서 검증하지 못한 항목입니다.
-
-- **서브셸 화면 위의 패널 오버레이(셸 화면 위에 패널 겹치기)**: 제외했습니다. 대신 읽기 전용 `서브셸 화면 보기`(패널 위에 셸 화면)를 제공합니다. 셸 입력은 현재 방식(터미널의 일반 화면을 그대로 사용)이 정확성과 호환성이 더 높습니다.
-- **헤더(목록)까지 암호화된 7z, 다중 볼륨 압축**: 열지 않고 안내만 합니다.
-- **실환경 미검증 항목**: 실제 `.rar` 열기, 실제 계정 암호·키보드 대화형(OTP)·FIDO 인증, 서로 다른 실제 서버 두 대 사이의 복사, macOS·Antigravity Remote 키 전달, zsh·fish 서브셸. 확인 절차는 각 단계 요약의 `사용자 실환경 확인 절차`를 보세요.
-
-MVP의 검증 근거와 수동 확인 절차는 [최종 인수 보고서](docs/03-implementation/summary.md)에 있습니다.
-
-테마 색 이름에서 `white`는 ANSI 7(밝은 회색), `bright_white`는 ANSI 15(밝은 흰색)입니다.
+| Switch / Swap panel | `Tab` / `Ctrl+U` |
+| Mark item / Pattern select / Deselect / Invert | `Insert` / `+` / `-` / `*` |
+| Insert selected name(s) into cmdline | `Alt+Enter` (`Ctrl+_` on `mac`/`remote`) |
+| View / Edit / Copy / Move / Mkdir / Delete | `F3` / `F4` / `F5` / `F6` / `F7` / `F8` |
+| Connect / Disconnect SFTP | `Alt+C` / `Alt+D` (`Alt+B` bookmark, `Alt+R` rename, `Del` remove) |
+| Show hidden files | `Alt+.` (`Ctrl+B` on `mac`/`remote`) |
+| Quick filter / Recursive find / History | `Ctrl+S` / `Ctrl+F` (`F2`) / `Alt+H` |
+| Toggle output view | `Ctrl+O` (empty-cmdline `Enter`/`Esc` returns to panels) |
+| Subshell / Subshell screen peek | `Ctrl+]` / `Ctrl+\` |
+| Palette / Help / Quit | `F9` (`Ctrl+P`) / `F1` / `F10` |
+
+> In every profile, `Esc` followed by `1`–`0` invokes the classic function keys (`Esc 1` Help, `Esc 5` Copy, `Esc 9` Palette, `Esc 0` Quit).
+
+## Documentation
+
+- **[User Manual (English)](docs/user-manual.md)** — full guide to options, profiles, configuration, archives, SFTP, subshell, and mouse controls.
+- **[사용자 매뉴얼 (한국어)](docs/user-manual.ko.md)** — 전체 기능, 단축키, 설정, 압축, SFTP, 서브셸 상세 안내.
+- **[한국어 README](README.ko.md)**

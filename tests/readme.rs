@@ -5,7 +5,7 @@ fn documented_keys_match_profiles() {
     sel::i18n::initialize(sel::i18n::Language::Korean);
     let maps = ["classic", "mac", "remote", "remote-win", "remote-mac"]
         .map(|name| profile::load(Some(name.into())).unwrap());
-    let doc = include_str!("../README.md");
+    let doc = include_str!("../README.ko.md");
     for &a in Action::ALL.iter().skip_while(|a| **a != Action::SwapPanels) {
         let cells = maps.each_ref().map(|map| {
             let labels = map.labels(a);
