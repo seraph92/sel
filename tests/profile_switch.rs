@@ -72,7 +72,7 @@ fn action_label_and_palette() {
     assert_eq!(Action::SwitchProfile.name(), "switch_profile");
     assert_eq!(Action::named("switch_profile"), Some(Action::SwitchProfile));
     assert_eq!(Action::SwitchProfile.label(), "키 프로파일 변경");
-    assert_eq!(Action::ALL.len(), 42);
+    assert_eq!(Action::ALL.len(), 43);
     for name in ["classic", "mac", "remote"] {
         let map = profile::load(Some(name.into())).unwrap();
         assert_eq!(map.labels(Action::SwitchProfile), "", "{name}");
@@ -149,8 +149,8 @@ fn dialog_lists_current_and_navigates() {
 fn enter_swaps_keymap_with_real_keys() {
     sel::i18n::initialize(sel::i18n::Language::Korean);
     let mut s = state("classic");
-    // classic: ctrl+k = 연결 대화상자, ctrl+x 무동작
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    // classic: alt+c = 연결 대화상자, ctrl+x 무동작
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     assert!(matches!(s.dialog, Some(Dialog::Connect(_))));
     key(&mut s, KeyCode::Esc);
     press(&mut s, KeyCode::Char('x'), M::CONTROL);

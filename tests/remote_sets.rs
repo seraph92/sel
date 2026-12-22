@@ -237,7 +237,7 @@ fn existing_profiles_are_unchanged() {
     assert_eq!(l("remote", Action::OpenPalette), "ctrl+g, Esc 9");
     assert_eq!(l("mac", Action::Delete), "ctrl+k, Esc 8");
     assert_eq!(l("mac", Action::Help), "ctrl+g, Esc 1");
-    assert_eq!(l("classic", Action::Connect), "ctrl+k");
+    assert_eq!(l("classic", Action::Connect), "alt+c");
     assert_eq!(
         profile::load(Some("remote".into())).unwrap().hints[0],
         "Esc1도움말"
