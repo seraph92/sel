@@ -71,6 +71,7 @@ fn marked_copy_and_link_delete() {
         )
     };
     key(KeyCode::Char('+'));
+    key(KeyCode::Enter);
     key(KeyCode::F(5));
     key(KeyCode::Enter);
     let Effect::StartJob(job) = key(KeyCode::Enter).pop().unwrap() else {

@@ -22,6 +22,7 @@ pub fn input(f: &mut Frame, x: u16, y: u16, width: u16, cmd: &CmdLine, style: St
     f.set_cursor_position((x + cursor as u16, y))
 }
 pub fn draw(f: &mut Frame, s: &AppState) {
+    let theme = s.active_theme();
     let r = f.area();
     let w = r.width;
     let y = r.height - 3;
@@ -88,8 +89,8 @@ pub fn draw(f: &mut Frame, s: &AppState) {
     } else {
         p.error.clone().unwrap_or_default()
     };
-    put(f, 0, y, w - rw, &info, s.theme.info);
-    put(f, w - rw, y, rw, &format!("{tag}{profile}"), s.theme.info);
+    put(f, 0, y, w - rw, &info, theme.info);
+    put(f, w - rw, y, rw, &format!("{tag}{profile}"), theme.info);
     let path = if p.vfs.is_local() {
         let path = s
             .home
@@ -106,14 +107,14 @@ pub fn draw(f: &mut Frame, s: &AppState) {
         truncate_start(&path, usize::from(w) * 2 / 5 - 2, ellipsis())
     );
     let x = display_width(&prompt) as u16;
-    put(f, 0, y + 1, x, &prompt, s.theme.cmdline);
+    put(f, 0, y + 1, x, &prompt, theme.cmdline);
     if s.dialog.is_none() {
-        input(f, x, y + 1, w - x, &s.cmdline, s.theme.cmdline);
+        input(f, x, y + 1, w - x, &s.cmdline, theme.cmdline);
     } else {
-        put(f, x, y + 1, w - x, &s.cmdline.text, s.theme.cmdline)
+        put(f, x, y + 1, w - x, &s.cmdline.text, theme.cmdline)
     }
     let total = if w >= 80 + pw {
-        put(f, w - pw, y + 2, pw, &profile, s.theme.hint_odd);
+        put(f, w - pw, y + 2, pw, &profile, theme.hint_odd);
         w - pw
     } else {
         w
@@ -128,9 +129,9 @@ pub fn draw(f: &mut Frame, s: &AppState) {
             width,
             hint,
             if i % 2 == 0 {
-                s.theme.hint_odd
+                theme.hint_odd
             } else {
-                s.theme.hint_even
+                theme.hint_even
             },
         );
         x += width

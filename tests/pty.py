@@ -87,6 +87,16 @@ if __name__ == "__main__":
         args = ["--keys", "classic", tmp, tmp]
         check(args, [
             (b"\x1b[F", name[-1:].encode()),
+            (b"\x1bOR", b"RUN_OK"),
+            (b"\x1bOS", b"0x"),
+            (b"q", b"classic"),
+            (b"\x1b0", b"?1049l"),
+        ], PAGER=str(tool))
+        assert not (root / ".args").exists()
+        cfg = root / ".viewer.toml"
+        cfg.write_text("[viewer]\ninternal=false\n")
+        check(args + ["--config", str(cfg)], [
+            (b"\x1b[F", name[-1:].encode()),
             (b"\x1bOR", b"classic"),
             (b"\x1bOS", b"classic"),
             (b"\r", "Enter를 누르면".encode()),

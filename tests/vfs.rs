@@ -540,8 +540,10 @@ fn filter_sort_marks_history_palette_work_in_nonlocal() {
     run_load(&mut s, e);
     // 전체 선택 / 해제
     type_text(&mut s, "+");
+    key(&mut s, KeyCode::Enter);
     assert!(s.panels[0].marked.len() >= 4);
     type_text(&mut s, "-");
+    key(&mut s, KeyCode::Enter);
     assert!(s.panels[0].marked.is_empty());
     // 히스토리, 팔레트
     press(&mut s, KeyCode::Char('h'), M::ALT);
@@ -1032,6 +1034,7 @@ fn links_are_skipped_outside_local_and_reported() {
     let e = s.panels[0].load(0, "/s".into());
     run_load(&mut s, e);
     type_text(&mut s, "+");
+    key(&mut s, KeyCode::Enter);
     key(&mut s, KeyCode::F(5));
     key(&mut s, KeyCode::Enter);
     let effect = single(key(&mut s, KeyCode::Enter));
@@ -1058,6 +1061,7 @@ fn local_to_local_links_message_is_unchanged() {
     let mut s = state("classic", &a, &b);
     load(&mut s, 0, local(&a));
     type_text(&mut s, "+");
+    key(&mut s, KeyCode::Enter);
     key(&mut s, KeyCode::F(5));
     key(&mut s, KeyCode::Enter);
     let effect = single(key(&mut s, KeyCode::Enter));

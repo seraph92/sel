@@ -2,7 +2,9 @@
 # [general]
 # language = "en"  # en = English, ko = 한국어
 # keys = "mac"
-# theme = "default"
+# theme = "default"  # F9 → theme → Enter
+# default, mono, light, dracula, nord, tokyo-night, catppuccin-mocha, gruvbox-dark,
+# one-dark, solarized-dark, solarized-light, github-light, catppuccin-latte
 # ambiguous_wide = false
 
 # [keys]
@@ -64,3 +66,11 @@
 # path = "/home/seraph/work"             # Initial remote directory / 선택: 접속 후 시작 경로
 # identity = "~/.ssh/id_ed25519"         # Private key path / 선택: 키 파일 경로(-i)
 # interactive = false                    # Interactive authentication for this bookmark / 선택: 전역 설정이 꺼져 있어도 true면 이 접속에서 대화형 인증 사용
+
+# [viewer]
+# internal = true  # false uses $PAGER or less / false면 외부 뷰어 사용
+# line_numbers = true
+# word_wrap = false
+# syntax = true
+# encoding = "auto"  # auto, utf-8, cp949, euc-kr, utf-16le, utf-16be
+# tab_width = 4

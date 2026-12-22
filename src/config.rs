@@ -32,6 +32,7 @@ pub struct Config {
     /// `[archive] tools`(bzip2/xz/zstd/7z 명령 경로 덮어쓰기)
     pub archive_tools: crate::archive::tools::Tools,
     pub remote: RemoteConfig,
+    pub viewer: crate::viewer::Options,
     pub subshell: SubshellConfig,
     pub bookmarks: Vec<Bookmark>,
     /// `interactive = true`인 즐겨찾기 이름(`Bookmark` 구조는 동결이라 별도로 둔다).
@@ -253,7 +254,7 @@ fn is_any_header(line: &str) -> bool {
 /// 설정 파일 `[general]` 표의 문자열 한 줄만 최소 수정한 새 내용을 만든다.
 fn edit_general(old: &str, field: &str, name: &str) -> Result<String, String> {
     let eol = if old.contains("\r\n") { "\r\n" } else { "\n" };
-    let entry = format!("{field} = \"{name}\"");
+    let entry = format!("{field} = {}", Value::String(name.into()));
     let mut lines: Vec<String> = old.split_inclusive('\n').map(str::to_owned).collect();
     let has_keys = old
         .parse::<Table>()
@@ -340,6 +341,9 @@ pub fn save_keys_profile(path: &Path, name: &str) -> Result<(), String> {
 }
 pub fn save_language(path: &Path, language: crate::i18n::Language) -> Result<(), String> {
     save_general(path, "language", language.code())
+}
+pub fn save_theme(path: &Path, name: &str) -> Result<(), String> {
+    save_general(path, "theme", name)
 }
 fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
@@ -580,6 +584,7 @@ fn parse(root: Table) -> Loaded {
                 | "search"
                 | "archive"
                 | "remote"
+                | "viewer"
                 | "subshell"
         ) {
             loaded.warnings.push(ConfigIssue::warning(
@@ -684,6 +689,24 @@ fn parse(root: Table) -> Loaded {
                     );
                     Some(())
                 }
+                ("viewer", "internal") => v.as_bool().map(|b| c.viewer.internal = b),
+                ("viewer", "line_numbers") => v.as_bool().map(|b| c.viewer.line_numbers = b),
+                ("viewer", "word_wrap") => v.as_bool().map(|b| c.viewer.word_wrap = b),
+                ("viewer", "syntax") => v.as_bool().map(|b| c.viewer.syntax = b),
+                ("viewer", "tab_width") => v
+                    .as_integer()
+                    .filter(|n| (1..=16).contains(n))
+                    .map(|n| c.viewer.tab_width = n as usize),
+                ("viewer", "encoding") => v
+                    .as_str()
+                    .and_then(|s| {
+                        if s.eq_ignore_ascii_case("auto") {
+                            Some(None)
+                        } else {
+                            crate::viewer::Encoding::parse(s).map(Some)
+                        }
+                    })
+                    .map(|e| c.viewer.encoding = e),
                 ("subshell", "shell") => v
                     .as_str()
                     .filter(|s| !s.contains('\0') && !s.chars().any(char::is_control))
@@ -916,6 +939,8 @@ pub struct Settings {
     pub loaded: Loaded,
     pub keymap: Keymap,
     pub theme: Theme,
+    theme_name: String,
+    theme_forced: bool,
     pub wide: bool,
 }
 impl Settings {
@@ -950,12 +975,14 @@ impl Settings {
         let (keymap, issues) =
             profile::load(Some(profile.into()))?.with_user(&c.user_keys, &c.user_keys_empty);
         loaded.warnings.extend(issues);
-        let theme = Theme::resolve(c, theme, &mut loaded.warnings);
+        let (theme_name, theme, theme_forced) = Theme::selection(c, theme, &mut loaded.warnings);
         let wide = wide || c.ambiguous_wide.unwrap_or(false);
         Ok(Self {
             loaded,
             keymap,
             theme,
+            theme_name,
+            theme_forced,
             wide,
         })
     }
@@ -976,6 +1003,8 @@ impl Settings {
                 }
             }
             s.theme = self.theme;
+            s.theme_name = self.theme_name;
+            s.theme_forced = self.theme_forced;
             text::set_ambiguous_wide(self.wide);
             let history = &s.config.history;
             if let Some(warning) = s.history.configure(history.persist, history.max_entries) {

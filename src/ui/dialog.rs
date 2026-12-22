@@ -2,7 +2,9 @@ use super::{cmdline, put};
 use crate::{app::AppState, app::Dialog, input::chord::Key, text::*};
 use ratatui::Frame;
 
+use crate::app::profile::ThemePicker;
 pub enum DialogClick {
+    ThemeRow(usize),
     Key(Key),
     MenuRow(usize),
 }
@@ -43,6 +45,22 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
 
     // Profile / Language 선택 대화상자 클릭
     if let Dialog::Profile(menu) = d {
+        if let Some(picker) = &menu.themes {
+            let rows = ThemePicker::rows(screen_h.into());
+            let y = (screen_h - (rows + 5) as u16) / 2;
+            let i = usize::from(row.checked_sub(y)?);
+            if (1..=rows).contains(&i) {
+                let idx = picker.first(rows) + i - 1;
+                return (idx < picker.items.len()).then_some(DialogClick::ThemeRow(idx));
+            }
+            return if i == rows + 3 {
+                Some(DialogClick::Key(Key::Enter))
+            } else if i == rows + 4 {
+                Some(DialogClick::Key(Key::Esc))
+            } else {
+                None
+            };
+        }
         let h = 12u16.min(screen_h);
         let y = (screen_h - h) / 2;
         let i = row.checked_sub(y)?;
@@ -60,6 +78,7 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
         }
         return match i {
             1 => Some(DialogClick::Key(Key::Char('l'))),
+            7 => Some(DialogClick::Key(Key::Char('t'))),
             2..=6 => {
                 let idx = usize::from(i - 2);
                 if idx < menu.items.len() {
@@ -334,7 +353,14 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
                     let row = format!(
                         "{}{}{}",
                         pad_end(&format!(" {a:?}"), 16),
-                        pad_end(a.label(), 20),
+                        pad_end(
+                            if d.theme_query() {
+                                crate::i18n::pick("설정 · 테마", "Settings · Theme")
+                            } else {
+                                a.label()
+                            },
+                            20
+                        ),
                         map.labels(*a)
                     );
                     put(
@@ -574,9 +600,13 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
     let r = f.area();
     let w = (r.width - 4).min(60);
     let x = (r.width - w) / 2;
-    let h = 12u16.min(r.height);
+    let h = if menu.themes.is_some() {
+        r.height.clamp(12, 18)
+    } else {
+        12u16.min(r.height)
+    };
     let y = (r.height - h) / 2;
-    let t = &state.theme;
+    let t = state.active_theme();
     let inner = usize::from(w).saturating_sub(2);
     for i in 0..h {
         let at = y + i;
@@ -587,6 +617,10 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
             }
         }
         use crate::i18n::{Language, current, pick};
+        if let Some(picker) = &menu.themes {
+            theme_row(f, state, picker, (x, at, w), usize::from(i));
+            continue;
+        }
         if let Some(selected) = menu.language {
             let (line, style) = match i {
                 0 => (" Settings / 설정    Language / 언어".into(), t.dialog_title),
@@ -654,6 +688,14 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
                     None => (String::new(), t.dialog),
                 }
             }
+            7 => (
+                format!(
+                    " T      {}   [{}]",
+                    pick("테마", "Theme"),
+                    sanitize_display(&state.theme_name)
+                ),
+                t.dialog,
+            ),
             8 => (
                 crate::i18n::pick(
                     " Enter  이번 실행에만 적용",
@@ -681,5 +723,90 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
             _ => (String::new(), t.dialog),
         };
         put(f, x, at, w, &text, style);
+    }
+}
+
+fn theme_row(
+    f: &mut Frame,
+    state: &AppState,
+    picker: &ThemePicker,
+    (x, y, w): (u16, u16, u16),
+    row: usize,
+) {
+    use crate::i18n::pick;
+    let t = state.active_theme();
+    let rows = ThemePicker::rows(f.area().height.into());
+    if row == 0 {
+        let title = format!(
+            " {}    {}/{}",
+            pick("설정 · 테마", "Settings · Theme"),
+            picker.selected + 1,
+            picker.items.len()
+        );
+        put(f, x, y, w, &title, t.dialog_title);
+    } else if row <= rows {
+        let index = picker.first(rows) + row - 1;
+        let Some((name, theme)) = picker.items.get(index) else {
+            put(f, x, y, w, "", t.dialog);
+            return;
+        };
+        let mark = if *name == state.theme_name { "*" } else { " " };
+        let arrow = if index == picker.selected { ">" } else { " " };
+        let style = if index == picker.selected {
+            t.dialog_selected
+        } else {
+            t.dialog
+        };
+        let label = format!(" {arrow} {mark}  {}", sanitize_display(name));
+        put(
+            f,
+            x,
+            y,
+            w,
+            &truncate_end(&label, usize::from(w - 18), ellipsis()),
+            style,
+        );
+        if !picker.disabled && theme.color {
+            let colors = [
+                theme.panel.bg,
+                theme.panel.fg,
+                theme.cursor_active.bg,
+                theme.link.fg,
+                theme.exec.fg,
+                theme.mark.fg,
+                theme.broken.fg,
+            ];
+            for (i, color) in colors.into_iter().enumerate() {
+                if let Some(c) = color {
+                    put(
+                        f,
+                        x + w - 16 + i as u16 * 2,
+                        y,
+                        2,
+                        "",
+                        ratatui::style::Style::new().bg(c),
+                    )
+                }
+            }
+        }
+    } else {
+        let line = match row - rows {
+            1 if picker.disabled => pick(
+                " NO_COLOR / TERM=dumb · 색상 미리보기 꺼짐",
+                " NO_COLOR / TERM=dumb · Color preview disabled",
+            ),
+            1 if state.theme_forced => pick(
+                " 재시작 시 --theme 또는 SEL_THEME 우선",
+                " --theme or SEL_THEME takes precedence on restart",
+            ),
+            1 => pick(
+                " * 현재 테마    ↑↓ 미리보기    PgUp/PgDn 이동",
+                " * Current    ↑↓ Preview    PgUp/PgDn Page",
+            ),
+            2 => pick(" Home 처음    End 마지막", " Home First    End Last"),
+            3 => pick(" Enter  적용하고 저장", " Enter  Apply and save"),
+            _ => pick(" Esc    취소하고 돌아가기", " Esc    Cancel and go back"),
+        };
+        put(f, x, y, w, line, t.dialog)
     }
 }

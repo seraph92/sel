@@ -279,7 +279,7 @@ fn subshell_action_has_a_name_label_and_effect() {
     assert_eq!(Action::Subshell.name(), "subshell");
     assert_eq!(Action::named("subshell"), Some(Action::Subshell));
     assert_eq!(Action::Subshell.label(), "서브셸");
-    assert_eq!(Action::ALL.len(), 42);
+    assert_eq!(Action::ALL.len(), 43);
     for name in ["classic", "mac", "remote"] {
         let mut s = state(name);
         // 터미널이 보내는 형태(ctrl+5) 그대로 넣는다.

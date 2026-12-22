@@ -1,17 +1,106 @@
 //! 실행 중 키 프로파일 변경 대화상자와 적용·저장.
 use super::*;
 use crate::input::profile;
+use crate::ui::theme::{BUILTINS, Theme};
+
+pub struct ThemePicker {
+    pub items: Vec<(String, Theme)>,
+    pub selected: usize,
+    pub disabled: bool,
+}
+impl ThemePicker {
+    pub fn rows(height: usize) -> usize {
+        height.clamp(12, 18) - 5
+    }
+    pub fn first(&self, rows: usize) -> usize {
+        self.selected
+            .saturating_sub(rows / 2)
+            .min(self.items.len().saturating_sub(rows))
+    }
+}
 /// 선택 가능한 프로파일(고정 5개).
 pub const NAMES: [&str; 5] = profile::NAMES;
 pub struct ProfileMenu {
     pub selected: usize,
     pub language: Option<crate::i18n::Language>,
+    pub themes: Option<ThemePicker>,
     /// 대화상자를 열 때의 현재 프로파일 이름(● 표시)
     pub current: String,
     /// (이름, 설명)
     pub items: Vec<(String, String)>,
 }
 impl AppState {
+    pub fn active_theme(&self) -> &Theme {
+        if let Some(Dialog::Profile(menu)) = &self.dialog
+            && let Some(picker) = &menu.themes
+            && !picker.disabled
+        {
+            return &picker.items[picker.selected].1;
+        }
+        &self.theme
+    }
+    pub(super) fn open_themes(&mut self) {
+        let Some(Dialog::Profile(menu)) = &mut self.dialog else {
+            return;
+        };
+        let mut catalog = Theme::catalog(&self.config, &mut vec![]);
+        let mut items: Vec<_> = BUILTINS
+            .iter()
+            .filter_map(|&n| catalog.remove(n).map(|t| (n.to_owned(), t)))
+            .collect();
+        items.extend(catalog.into_iter().map(|(n, t)| (n.to_owned(), t)));
+        let selected = items
+            .iter()
+            .position(|(name, _)| name == &self.theme_name)
+            .unwrap_or(0);
+        menu.themes = Some(ThemePicker {
+            items,
+            selected,
+            disabled: Theme::color_disabled(),
+        });
+    }
+    fn save_selected_theme(&mut self, name: String, theme: Theme) {
+        use crate::i18n::pick;
+        let saved = self
+            .config_path
+            .as_deref()
+            .ok_or_else(|| {
+                pick(
+                    "설정 파일 경로를 확인할 수 없습니다",
+                    "Cannot determine config path",
+                )
+                .to_owned()
+            })
+            .and_then(|p| crate::config::save_theme(p, &name));
+        if let Err(e) = saved {
+            self.error_dialog(vec![e]);
+            return;
+        }
+        self.dialog = None;
+        self.theme_name = name.clone();
+        self.config.theme = Some(name.clone());
+        let label = text::sanitize_display(&name);
+        if Theme::color_disabled() {
+            self.message(
+                pick(
+                    "테마 저장 완료 · 터미널에서 색상이 꺼져 있습니다",
+                    "Theme saved. Terminal colors are disabled.",
+                )
+                .into(),
+            )
+        } else {
+            self.theme = theme;
+            self.message(if self.theme_forced {
+                pick(
+                    "테마 저장 완료 · 재시작 시 --theme 또는 SEL_THEME 우선",
+                    "Theme saved. --theme or SEL_THEME takes precedence on restart.",
+                )
+                .into()
+            } else {
+                crate::localized!(format, "테마 저장 완료 · {label}", "Theme saved · {label}")
+            })
+        }
+    }
     pub(super) fn open_profile(&mut self) {
         let items: Vec<_> = NAMES
             .iter()
@@ -27,6 +116,7 @@ impl AppState {
         self.dialog = Some(Dialog::Profile(ProfileMenu {
             selected,
             language: None,
+            themes: None,
             current,
             items,
         }))
@@ -46,6 +136,25 @@ impl AppState {
             return None;
         };
         use crate::i18n::{Language, current, pick};
+        if let Some(picker) = &mut menu.themes {
+            let rows = ThemePicker::rows(self.rows + 6);
+            let last = picker.items.len() - 1;
+            match k.key {
+                Key::Esc => menu.themes = None,
+                Key::Up => picker.selected = picker.selected.saturating_sub(1),
+                Key::Down => picker.selected = (picker.selected + 1).min(last),
+                Key::PageUp => picker.selected = picker.selected.saturating_sub(rows),
+                Key::PageDown => picker.selected = (picker.selected + rows).min(last),
+                Key::Home => picker.selected = 0,
+                Key::End => picker.selected = last,
+                Key::Enter | Key::Char('s' | 'S') => {
+                    let (name, theme) = picker.items[picker.selected].clone();
+                    self.save_selected_theme(name, theme)
+                }
+                _ => (),
+            }
+            return None;
+        }
         if let Some(lang) = &mut menu.language {
             match k.key {
                 Key::Esc => menu.language = None,
@@ -88,6 +197,7 @@ impl AppState {
         let last = menu.items.len() - 1;
         match k.key {
             Key::Esc => self.dialog = None,
+            Key::Char('t' | 'T') => self.open_themes(),
             Key::Char('l' | 'L') => menu.language = Some(current()),
             Key::Up => menu.selected = menu.selected.saturating_sub(1),
             Key::Down => menu.selected = (menu.selected + 1).min(last),

@@ -168,7 +168,7 @@ antigravity remote(VS Code 계열 원격 터미널)를 쓰면 키가 **내 PC(�
 [general]
 language = "en"               # en | ko
 keys = "mac"                  # classic | mac | remote | remote-win | remote-mac
-theme = "default"             # default | mono | light | [theme.이름]
+theme = "default"             # 내장 프리셋 또는 [theme.이름]
 ambiguous_wide = false
 
 [keys]                        # 프로파일 위에 덮어쓰기: "키" = "액션" | "none"
@@ -211,7 +211,29 @@ Esc 뒤 숫자(`Esc 9` 팔레트, `Esc 0` 종료 등)도 사용자 설정과 무
 
 ### 테마
 
-내장 테마는 `default`(기존 색), `mono`(색 없음, 반전과 굵게), `light`(밝은 배경용)입니다. `--theme`, `SEL_THEME`, `general.theme` 순으로 선택하며(앞의 것이 우선) `NO_COLOR`가 설정되어 있거나 `TERM=dumb`이면 항상 `mono`입니다. `[theme.이름]`에서 `base`(기본 `default`)를 상속하고 바꿀 역할만 적습니다. 점 표기(`panel.fg = "white"`)와 인라인 표(`panel = { fg = "white" }`)를 모두 쓸 수 있고 같은 속성이 겹치면 인라인 표가 우선합니다.
+**화면에서 변경하기**  `F9` 또는 `Esc 9`로 팔레트를 열고 `theme` 또는 `테마`를 입력한 뒤 `Enter`를 누릅니다. `설정`(`Settings`)에서 `T`를 눌러도 같은 목록이 열립니다.
+
+- `↑` `↓` 또는 마우스 휠로 이동하거나 항목을 클릭하면 패널과 대화상자에 선택한 색이 미리 표시됩니다. `*`는 현재 적용된 테마, `>`는 미리 보는 테마입니다.
+- `PgUp` `PgDn`으로 한 화면씩 이동하고 `Home` `End`로 처음과 끝으로 이동합니다.
+- `Enter` 또는 `s`로 적용하고 설정 파일의 `[general]`에 저장합니다. `Esc`로 취소하면 기존 색으로 돌아갑니다. 뷰어와 출력 화면에도 같은 테마가 적용됩니다.
+
+| 분위기 | 프리셋 이름 |
+|---|---|
+| 기존 파란색, 기본 밝은색, 무색 | `default`, `light`, `mono` |
+| 보라색과 파스텔 강조 | `dracula`, `catppuccin-mocha` |
+| 푸른 계열의 어두운 배경 | `nord`, `tokyo-night`, `one-dark`, `solarized-dark` |
+| 따뜻한 어두운 배경 | `gruvbox-dark` |
+| 밝은 배경 | `solarized-light`, `github-light`, `catppuccin-latte` |
+
+각 프리셋은 해당 색상 팔레트를 파일 관리자의 화면 요소에 맞춰 조정했습니다. 기본값은 `default`입니다. 한 번만 시험하려면 `sel --theme tokyo-night`처럼 실행합니다. 사용자 테마도 같은 목록에 나타나며 내장 프리셋을 상속할 수 있습니다.
+
+```toml
+[theme.my-night]
+base = "tokyo-night"
+dir = { fg = "#89dceb", bold = true }
+```
+
+시작하거나 설정을 다시 읽을 때는 `--theme`, `SEL_THEME`, `general.theme` 순으로 선택하며(앞의 것이 우선) `NO_COLOR`가 설정되어 있거나 `TERM=dumb`이면 항상 `mono`입니다. `[theme.이름]`에서 `base`(기본 `default`)를 상속하고 바꿀 역할만 적습니다. 점 표기(`panel.fg = "white"`)와 인라인 표(`panel = { fg = "white" }`)를 모두 쓸 수 있고 같은 속성이 겹치면 인라인 표가 우선합니다.
 
 - 역할: `panel`, `panel_title_active`, `cursor_active`, `cursor_inactive`, `dir`, `link`, `broken`, `exec`, `mark`, `dialog`, `dialog_title`, `dialog_selected`, `info`, `cmdline`, `hint_odd`, `hint_even`, `output`, `output_title`, `error`, `filter_bar`, `match_highlight`
 - 속성: `fg`, `bg`와 불리언 `bold`, `underline`, `dim`, `reverse`

@@ -38,8 +38,15 @@ pub fn draw(f: &mut Frame, s: &AppState) {
                     "터미널이 너무 작습니다 (최소 60×12)",
                     "Terminal too small (minimum 60×12)",
                 ),
-                s.theme.info,
+                s.active_theme().info,
             )
+        }
+        return;
+    }
+    if let Some(v) = &s.viewer {
+        v.draw(f, &s.theme);
+        if let Some(d) = &s.dialog {
+            dialog::draw(f, d, s)
         }
         return;
     }
@@ -53,7 +60,7 @@ pub fn draw(f: &mut Frame, s: &AppState) {
                 Rect::new(x, 0, w, r.height - 3),
                 &s.panels[i],
                 s.active == i,
-                &s.theme,
+                s.active_theme(),
             )
         }
     }

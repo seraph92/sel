@@ -64,6 +64,7 @@ fn info_and_status() {
     let size = e.size + 3;
     assert!(row(&draw(&s, 120, 24), 21).starts_with(&expected));
     key(&mut s, KeyCode::Char('+'));
+    key(&mut s, KeyCode::Enter);
     assert!(row(&draw(&s, 120, 24), 21).contains(&format!("2개 선택 ({size} 바이트")));
     update(
         &mut s,

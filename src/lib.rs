@@ -22,4 +22,5 @@ pub mod text;
 pub mod ui;
 pub mod update;
 pub mod vfs;
+pub mod viewer;
 pub mod vt;

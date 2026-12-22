@@ -72,6 +72,27 @@ fn clip(s: &str, max: usize, mark: &str, left: bool) -> String {
         format!("{}{mark}", &s[..boundary])
     }
 }
+/// 가로 스크롤한 화면에 온전히 들어가는 문자소의 바이트 구간.
+/// 긴 줄에서 화면 오른쪽의 보이지 않는 접미사는 순회하지 않는다.
+pub(crate) fn visible_range(line: &str, left: usize, width: usize) -> Range<usize> {
+    let mut start = 0;
+    let mut end = 0;
+    let mut skipped = 0;
+    let mut used = 0;
+    for (g, cells) in clusters(line) {
+        if skipped < left {
+            skipped += cells;
+            start += g.len();
+            end = start;
+        } else if used + cells <= width {
+            used += cells;
+            end += g.len();
+        } else {
+            break;
+        }
+    }
+    start..end
+}
 pub fn truncate_end(s: &str, max: usize, mark: &str) -> String {
     clip(s, max, mark, false)
 }

@@ -71,10 +71,10 @@ impl Theme {
             "default" => Some(Self::default()),
             "mono" => Some(Self::mono()),
             "light" => Some(Self::light()),
-            _ => None,
+            _ => presets::preset(name, Depth::current()),
         }
     }
-    fn color_disabled() -> bool {
+    pub fn color_disabled() -> bool {
         std::env::var_os("NO_COLOR").is_some()
             || std::env::var("TERM").is_ok_and(|term| term == "dumb")
     }
@@ -121,8 +121,10 @@ impl Theme {
 }
 
 pub mod color;
+mod presets;
 use crate::config::{Config, ConfigIssue, ThemeSpec};
 use color::Depth;
+pub use presets::BUILTINS;
 use std::collections::BTreeMap;
 
 impl Theme {
@@ -263,9 +265,13 @@ impl Theme {
         }
         (theme, issues)
     }
-    pub fn resolve(config: &Config, cli: Option<&str>, issues: &mut Vec<ConfigIssue>) -> Self {
-        let mut themes: BTreeMap<_, _> = ["default", "mono", "light"]
-            .into_iter()
+    pub(crate) fn catalog<'a>(
+        config: &'a Config,
+        issues: &mut Vec<ConfigIssue>,
+    ) -> BTreeMap<&'a str, Self> {
+        let mut themes: BTreeMap<_, _> = BUILTINS
+            .iter()
+            .copied()
             .map(|n| (n, Self::builtin(n).unwrap()))
             .collect();
         let mut pending: BTreeMap<_, _> =
@@ -301,6 +307,19 @@ impl Theme {
                 themes.insert(&spec.name, base.clone());
             }
         }
+        themes
+    }
+    pub fn resolve(config: &Config, cli: Option<&str>, issues: &mut Vec<ConfigIssue>) -> Self {
+        Self::selection(config, cli, issues).1
+    }
+    pub(crate) fn selection(
+        config: &Config,
+        cli: Option<&str>,
+        issues: &mut Vec<ConfigIssue>,
+    ) -> (String, Self, bool) {
+        let themes = Self::catalog(config, issues);
+        let mut selected_name = "default";
+        let mut forced = false;
         let env = std::env::var("SEL_THEME").ok();
         let mut selected = Self::default();
         for (key, name) in [
@@ -310,6 +329,8 @@ impl Theme {
         ] {
             if let Some(n) = name {
                 if let Some(theme) = themes.get(n) {
+                    selected_name = n;
+                    forced = key != "general.theme";
                     selected = theme.clone()
                 } else {
                     issues.push(ConfigIssue::warning(
@@ -324,9 +345,8 @@ impl Theme {
             }
         }
         if Self::color_disabled() {
-            Self::mono()
-        } else {
-            selected
+            selected = Self::mono()
         }
+        (selected_name.to_owned(), selected, forced)
     }
 }

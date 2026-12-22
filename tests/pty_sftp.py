@@ -1,6 +1,7 @@
 """cargo build 후 python3 tests/pty_sftp.py 실행.
 사용자 권한 임시 sshd 를 띄우고 실제 PTY 에서 sel 로 접속/탐색/다운로드/F3/읽기 전용 거절/접속 취소/연결 끊기를 확인한다.
 sshd 가 없으면 건너뜀을 출력하고 성공(0)으로 끝난다. 이 스크립트가 띄운 sshd 와 ssh 자식만 종료한다.
+SEL_TEST_EXTERNAL_PAGER=1 로 실행하면 외부 뷰어와 임시 파일 정리도 검사한다.
 화면은 아주 작은 VT 해석기(커서 이동과 글자 출력만)로 재구성해 글자 단위로 검사한다."""
 import fcntl
 import os
@@ -54,6 +55,9 @@ class Screen:
             elif ch >= " ":
                 w = 2 if unicodedata.east_asian_width(ch) in "WF" else 1
                 if self.r < ROWS and self.c < COLS:
+                    # 두 칸 문자를 덮어쓰면 이전 문자의 뒷칸도 공백으로 복구한다.
+                    if self.c + w < COLS and self.grid[self.r][self.c + w] == "":
+                        self.grid[self.r][self.c + w] = " "
                     self.grid[self.r][self.c] = ch
                     if w == 2 and self.c + 1 < COLS:
                         self.grid[self.r][self.c + 1] = ""
@@ -177,7 +181,8 @@ def scenario(logs: list):
         local = root / "로컬"
         local.mkdir()
         cfg = root / "config.toml"
-        cfg.write_text(f'[remote]\nssh_config = "{root}/ssh_config"\nconnect_timeout_secs = 5\n\n'
+        internal = os.environ.get("SEL_TEST_EXTERNAL_PAGER") != "1"
+        cfg.write_text(f'[viewer]\ninternal={str(internal).lower()}\n[remote]\nssh_config = "{root}/ssh_config"\nconnect_timeout_secs = 5\n\n'
                        f'[[remote.bookmarks]]\nname = "임시 서버"\ntarget = "selhost"\npath = "{remote}"\n')
         state = root / "state"
         state.mkdir()
@@ -213,15 +218,23 @@ def scenario(logs: list):
             assert "하위 폴더" in s.screen.text().split("\n")[0]
             s.send(b"\x1b[B", 0.3)
             s.send(b"\x1bOR", 1.5)  # F3
-            end = time.monotonic() + 8
-            while not viewed.exists() and time.monotonic() < end:
-                s.pump(0.2)
-            assert viewed.read_text() == "안쪽 본문\n", viewed.read_text() if viewed.exists() else "뷰어 미실행"
-            staged = Path((root / "stage-path.txt").read_text().strip())
-            assert "drwx------" in (root / "stage-perm.txt").read_text()
-            s.pump(0.8)
-            assert not staged.exists() and not staged.parent.exists(), "뷰어 종료 후 임시 디렉터리가 남았습니다"
-            logs.append("이동 + F3: 원격 파일이 임시로 내려져 뷰어가 본문을 받음, 0700 임시 디렉터리는 종료 후 삭제")
+            if internal:
+                s.wait_for("안쪽 본문")
+                assert "UTF-8" in s.screen.text()
+                assert not viewed.exists()
+                s.send(b"q")
+                s.wait_for("[SFTP]")
+                logs.append("F3 내장 뷰어 본문과 패널 복귀 확인")
+            else:
+                end = time.monotonic() + 8
+                while not viewed.exists() and time.monotonic() < end:
+                    s.pump(0.2)
+                assert viewed.read_text() == "안쪽 본문\n", viewed.read_text() if viewed.exists() else "뷰어 미실행"
+                staged = Path((root / "stage-path.txt").read_text().strip())
+                assert "drwx------" in (root / "stage-perm.txt").read_text()
+                s.pump(0.8)
+                assert not staged.exists() and not staged.parent.exists(), "뷰어 종료 후 임시 디렉터리가 남았습니다"
+                logs.append("이동 + F3: 원격 파일이 임시로 내려져 뷰어가 본문을 받음, 0700 임시 디렉터리는 종료 후 삭제")
             s.send(b"\x1b[H", 0.2)
             s.send(b"\r", 0.8)  # '..' 로 상위
             s.wait_for("한글 파일.txt")

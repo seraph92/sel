@@ -60,6 +60,7 @@ fn put_styled(f: &mut Frame, y: u16, width: u16, line: &StyledLine, base: Style,
     }
 }
 pub fn draw(f: &mut Frame, s: &AppState) {
+    let theme = s.active_theme();
     let r = f.area();
     let width = r.width;
     let h = r.height - 4;
@@ -75,7 +76,7 @@ pub fn draw(f: &mut Frame, s: &AppState) {
     let budget = usize::from(width).saturating_sub(display_width(prefix) + display_width(&suffix));
     let cmd = sanitize_display(log.last_cmd.as_deref().unwrap_or_default());
     let title = format!("{prefix}{}{suffix}", truncate_end(&cmd, budget, ellipsis()));
-    put(f, 0, 0, width, &title, s.theme.output_title);
+    put(f, 0, 0, width, &title, theme.output_title);
     let mut rows = log.styled_window(width.into(), h.into());
     if rows.is_empty() {
         rows.push(StyledLine {
@@ -97,8 +98,8 @@ pub fn draw(f: &mut Frame, s: &AppState) {
             i + 1,
             width,
             line.unwrap_or(&StyledLine::default()),
-            s.theme.output,
-            s.theme.color,
+            theme.output,
+            theme.color,
         )
     }
 }

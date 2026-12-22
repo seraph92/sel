@@ -428,9 +428,18 @@ impl Menu {
         self.scroll = self.first_visible(rows);
     }
 
+    pub fn theme_query(&self) -> bool {
+        matches!(
+            text::nfc(&self.query.text).to_lowercase().as_str(),
+            "theme" | "테마"
+        )
+    }
     pub fn actions(&self) -> Vec<Action> {
         let q = text::nfc(&self.query.text).to_lowercase();
-        if matches!(q.as_str(), "설정" | "settings" | "language" | "언어") {
+        if matches!(
+            q.as_str(),
+            "설정" | "settings" | "language" | "언어" | "theme" | "테마"
+        ) {
             return vec![SwitchProfile];
         }
         Action::ALL
@@ -439,7 +448,8 @@ impl Menu {
             .filter(|a| {
                 format!("{a:?} {}", a.label()).to_lowercase().contains(&q)
                     || *a == SwitchProfile
-                        && "settings language keyboard profile 설정 언어 키 프로파일".contains(&q)
+                        && "settings language keyboard profile theme 설정 언어 키 프로파일 테마"
+                            .contains(&q)
             })
             .collect()
     }
@@ -447,6 +457,8 @@ impl Menu {
 pub struct AppState {
     pub config: crate::config::Config,
     pub theme: crate::ui::theme::Theme,
+    pub theme_name: String,
+    pub theme_forced: bool,
     pub history: crate::history::History,
     pub recent_hosts: Vec<String>,
     pub recent_hosts_path: Option<PathBuf>,
@@ -569,6 +581,8 @@ impl AppState {
         Self {
             config: Default::default(),
             theme: crate::ui::theme::Theme::for_terminal(),
+            theme_name: "default".into(),
+            theme_forced: false,
             history: Default::default(),
             recent_hosts: vec![],
             recent_hosts_path: None,
@@ -950,6 +964,11 @@ impl AppState {
                     let dialog = self.dialog.take().unwrap();
                     let d = dialog.menu();
                     if !help {
+                        if d.theme_query() {
+                            self.open_profile();
+                            self.open_themes();
+                            return None;
+                        }
                         return self.act(*d.actions().get(d.selected)?);
                     }
                 }
@@ -1011,6 +1030,14 @@ impl AppState {
                                 key,
                             });
                         }
+                        crate::ui::dialog::DialogClick::ThemeRow(idx) => {
+                            if let Some(Dialog::Profile(menu)) = &mut self.dialog
+                                && let Some(picker) = &mut menu.themes
+                            {
+                                picker.selected = idx
+                            }
+                            return None;
+                        }
                         crate::ui::dialog::DialogClick::MenuRow(idx) => {
                             if let Some(Dialog::Help(menu) | Dialog::Palette(menu)) =
                                 self.dialog.as_mut()
@@ -1037,6 +1064,7 @@ impl AppState {
                         Some(
                             Dialog::Help(_)
                                 | Dialog::Palette(_)
+                                | Dialog::Profile(_)
                                 | Dialog::History(_)
                                 | Dialog::Connect(_)
                                 | Dialog::Find(_)
