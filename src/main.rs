@@ -294,6 +294,7 @@ fn run() -> Result<Vec<String>> {
     let start = Instant::now();
     let mut subshell = sel::subshell::Subshell::new();
     let mut last_peek = Instant::now();
+    let mut was_output = state.view == ViewMode::Output;
     loop {
         for effect in std::mem::take(&mut effects) {
             match effect {
@@ -600,6 +601,11 @@ fn run() -> Result<Vec<String>> {
             }
         }
         if state.dirty {
+            let is_output = state.view == ViewMode::Output;
+            if is_output != was_output {
+                terminal.clear()?;
+                was_output = is_output;
+            }
             terminal.draw(|f| ui::draw(f, &state))?;
             state.dirty = false
         }
