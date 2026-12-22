@@ -528,6 +528,27 @@ impl PanelState {
             self.marked_bytes = 0
         }
     }
+    pub(super) fn mark_pattern(&mut self, a: Action, pattern: &str) {
+        let trimmed = pattern.trim();
+        if trimmed.is_empty() || trimmed == "*" {
+            self.mark(a);
+            return;
+        }
+        let matcher = crate::search::matcher::Matcher::new(trimmed);
+        for &idx in &self.entries {
+            let e = &self.source[idx];
+            if e.name == ".." || !matcher.is_match(&e.display) {
+                continue;
+            }
+            if a == UnmarkAll {
+                if self.marked.remove(&e.name) {
+                    self.marked_bytes -= u128::from(e.size);
+                }
+            } else if self.marked.insert(e.name.clone()) {
+                self.marked_bytes += u128::from(e.size);
+            }
+        }
+    }
     fn align(&mut self, rows: usize) {
         self.cursor = self.cursor.min(self.visible_len().saturating_sub(1));
         self.scroll = self
@@ -705,7 +726,18 @@ impl AppState {
                 let loc = p.location();
                 return Some(self.panels[1 - index].load_at(1 - index, loc));
             }
-            ToggleMark | MarkAll | UnmarkAll | InvertMarks => p.mark(a),
+            ToggleMark | InvertMarks => p.mark(a),
+            MarkAll | UnmarkAll => {
+                self.dialog = Some(Dialog::Input {
+                    action: a,
+                    sources: vec![],
+                    line: CmdLine {
+                        text: "*".into(),
+                        cursor: 1,
+                    },
+                    conflict: false,
+                });
+            }
             ToggleHidden | SortByName | SortBySize | SortByTime | ReverseSort | Refresh => {
                 match a {
                     ToggleHidden => p.show_hidden = !p.show_hidden,

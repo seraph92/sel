@@ -296,10 +296,27 @@ fn marked_hidden_and_sort() {
     assert_eq!(s.panels[0].marked_bytes, 1);
     assert_eq!(s.panels[0].selected().next().unwrap().name, ".숨김");
     type_text(&mut s, "+");
+    assert!(matches!(s.dialog, Some(Dialog::Input { .. })));
+    key(&mut s, KeyCode::Enter);
     assert_eq!(s.panels[0].marked.len(), 5);
     type_text(&mut s, "*");
     assert_eq!(s.panels[0].marked.len(), 1);
     type_text(&mut s, "-");
+    assert!(matches!(s.dialog, Some(Dialog::Input { .. })));
+    key(&mut s, KeyCode::Enter);
+    assert!(s.panels[0].marked.is_empty());
+
+    // 패턴 입력 후 Enter: 일치하는 항목만 선택/해제
+    type_text(&mut s, "+");
+    key(&mut s, KeyCode::Backspace);
+    type_text(&mut s, "a");
+    key(&mut s, KeyCode::Enter);
+    assert_eq!(s.panels[0].marked.len(), 1);
+    assert!(s.panels[0].marked.contains(std::ffi::OsStr::new("a")));
+    type_text(&mut s, "-");
+    key(&mut s, KeyCode::Backspace);
+    type_text(&mut s, "a");
+    key(&mut s, KeyCode::Enter);
     assert!(s.panels[0].marked.is_empty());
 }
 

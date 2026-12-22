@@ -546,6 +546,10 @@ impl AppState {
                 }
                 Key::Enter => {
                     let value = &line.text;
+                    if matches!(action, MarkAll | UnmarkAll) {
+                        self.panels[self.active].mark_pattern(*action, value);
+                        return None;
+                    }
                     let path = PathBuf::from(value);
                     if value.is_empty()
                         || value.contains('\0')
