@@ -223,7 +223,7 @@ impl AppState {
         Some(self.panels[index].connect(index, spec))
     }
     pub(super) fn connect_key(&mut self, k: KeyChord) -> Option<Effect> {
-        if k.ctrl && !k.alt && k.key == Key::Char('b') {
+        if k.alt && !k.ctrl && k.key == Key::Char('b') {
             let (q, selected, picked) = match &self.dialog {
                 Some(Dialog::Connect(menu)) => {
                     (menu.query.text.clone(), menu.selected, menu.picked)

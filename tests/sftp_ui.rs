@@ -209,11 +209,11 @@ fn recent_hosts_persist_and_reconnect() {
     let eff = key(&mut s2, KeyCode::Enter);
     assert!(eff.iter().any(|e| matches!(e, Effect::Connect { .. })));
 
-    // Ctrl+B로 최근 접속 항목을 즐겨찾기에 바로 추가하고 설정 파일에 저장
+    // Alt+B로 최근 접속 항목을 즐겨찾기에 바로 추가하고 설정 파일에 저장
     let cfg = dir.path().join("config.toml");
     s2.config_path = Some(cfg.clone());
     press(&mut s2, KeyCode::Char('c'), M::ALT);
-    press(&mut s2, KeyCode::Char('b'), M::CONTROL);
+    press(&mut s2, KeyCode::Char('b'), M::ALT);
     assert_eq!(s2.config.bookmarks.len(), 1);
     assert_eq!(
         s2.config.bookmarks[0].target.display(),
