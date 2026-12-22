@@ -6,6 +6,7 @@ REPO_NAME="sel"
 BIN_NAME="sel"
 RELEASES_LATEST_URL="https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download"
 VERSION_API_URL="https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest"
+TMP_DIR=""
 
 log() {
   printf '%s\n' "$*" >&2
@@ -171,7 +172,7 @@ fetch_latest_tag() {
 
 install_from_release() {
   local explicit_dir="$1"
-  local target tag asset tmp_dir archive_url sha_url extracted_bin
+  local target tag asset archive_url sha_url extracted_bin
 
   command -v curl >/dev/null 2>&1 || die "curl이 필요합니다."
   command -v tar >/dev/null 2>&1 || die "tar가 필요합니다."
@@ -184,19 +185,19 @@ install_from_release() {
   archive_url="${RELEASES_LATEST_URL}/${asset}"
   sha_url="${archive_url}.sha256"
 
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "${tmp_dir}"' EXIT
+  TMP_DIR="$(mktemp -d)"
+  trap '[[ -n "${TMP_DIR:-}" ]] && rm -rf "${TMP_DIR}"' EXIT
 
   log "${BIN_NAME} ${tag} (${target}) 다운로드 중..."
-  curl -fsSL --connect-timeout 10 --max-time 120 -o "${tmp_dir}/${asset}" "${archive_url}"
-  curl -fsSL --connect-timeout 10 --max-time 30 -o "${tmp_dir}/${asset}.sha256" "${sha_url}"
+  curl -fsSL --connect-timeout 10 --max-time 120 -o "${TMP_DIR}/${asset}" "${archive_url}"
+  curl -fsSL --connect-timeout 10 --max-time 30 -o "${TMP_DIR}/${asset}.sha256" "${sha_url}"
 
-  verify_sha256 "${tmp_dir}/${asset}" "${tmp_dir}/${asset}.sha256"
+  verify_sha256 "${TMP_DIR}/${asset}" "${TMP_DIR}/${asset}.sha256"
 
-  mkdir -p "${tmp_dir}/extract"
-  tar -xzf "${tmp_dir}/${asset}" -C "${tmp_dir}/extract"
+  mkdir -p "${TMP_DIR}/extract"
+  tar -xzf "${TMP_DIR}/${asset}" -C "${TMP_DIR}/extract"
 
-  extracted_bin="$(find "${tmp_dir}/extract" -type f -name "${BIN_NAME}" | head -n 1)"
+  extracted_bin="$(find "${TMP_DIR}/extract" -type f -name "${BIN_NAME}" | head -n 1)"
   [[ -n "${extracted_bin}" ]] || die "아카이브 안에서 ${BIN_NAME} 바이너리를 찾지 못했습니다."
 
   chmod 755 "${extracted_bin}"
