@@ -1058,7 +1058,18 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 effects.extend(s.key(chord))
             }
         }
-        AppEvent::Input(Event::Mouse(m)) => effects.extend(s.mouse(m)),
+        AppEvent::Input(Event::Mouse(m)) => {
+            use crossterm::event::{MouseButton, MouseEventKind};
+            if matches!(
+                m.kind,
+                MouseEventKind::Down(MouseButton::Left | MouseButton::Right)
+                    | MouseEventKind::ScrollUp
+                    | MouseEventKind::ScrollDown
+            ) {
+                s.dirty = true;
+            }
+            effects.extend(s.mouse(m))
+        }
         AppEvent::Input(Event::Resize(w, h)) => {
             s.width = usize::from(w).max(1);
             if let Some(v) = &mut s.viewer {

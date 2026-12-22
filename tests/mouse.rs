@@ -59,10 +59,12 @@ fn click_panel_focus_and_double_click_enter() {
     assert_eq!(s.active, 0);
 
     // 오른쪽 패널 클릭 → 포커스 전환 + 커서 이동
+    s.dirty = false;
     update(
         &mut s,
         mouse(MouseEventKind::Down(MouseButton::Left), 60, 3),
     );
+    assert!(s.dirty);
     assert_eq!(s.active, 1);
     assert_eq!(s.panels[1].cursor, 1);
 
