@@ -680,6 +680,7 @@ impl AppState {
             Subshell => return Some(Effect::Subshell),
             ShellPeek => return Some(Effect::ShellPeek),
             SwitchProfile => self.open_profile(),
+            InsertName => self.insert_name(),
             Connect => self.open_connect(),
             Disconnect => self.disconnect(),
             Quit => {

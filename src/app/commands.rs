@@ -10,6 +10,17 @@ pub struct RunningCmd {
     pub id: u64,
     pub quitting: bool,
 }
+fn shell_quote(s: &str) -> String {
+    let safe = !s.is_empty()
+        && s.chars().all(|c| {
+            c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '+' | ',' | ':' | '@' | '=')
+        });
+    if safe {
+        s.to_owned()
+    } else {
+        format!("'{}'", s.replace('\'', "'\\''"))
+    }
+}
 impl AppState {
     pub(super) fn toggle_output(&mut self) {
         if self.view == ViewMode::Panels {
@@ -25,6 +36,37 @@ impl AppState {
         } else {
             self.cmdline = Default::default()
         }
+    }
+    /// 선택한(마크된) 항목 또는 커서 항목의 이름을 셸 안전 형식으로 명령줄에 넣는다.
+    pub(super) fn insert_name(&mut self) {
+        let p = &self.panels[self.active];
+        let names: Vec<String> = if !p.marked.is_empty() {
+            p.source
+                .iter()
+                .filter(|e| p.marked.contains(&e.name))
+                .map(|e| e.name.to_string_lossy().into_owned())
+                .filter(|n| n != "..")
+                .collect()
+        } else {
+            p.get_entry(p.cursor)
+                .map(|e| e.name.to_string_lossy().into_owned())
+                .filter(|n| n != "..")
+                .into_iter()
+                .collect()
+        };
+        if names.is_empty() {
+            return;
+        }
+        let quoted: Vec<String> = names.iter().map(|n| shell_quote(n)).collect();
+        let insert = quoted.join(" ");
+        let need_leading_space =
+            !self.cmdline.text.is_empty() && !self.cmdline.text.ends_with(char::is_whitespace);
+        if need_leading_space {
+            self.cmdline.text.push(' ');
+        }
+        self.cmdline.text.push_str(&insert);
+        self.cmdline.text.push(' ');
+        self.cmdline.cursor = text::clusters(&self.cmdline.text).count();
     }
     pub(super) fn scroll_output(&mut self, a: Action) {
         let height = self.rows + 2;

@@ -3,6 +3,7 @@ description="기능키 없는 맥"
 [keys]
 "ctrl+]"="subshell"
 "ctrl+\\"="shell_peek"
+"ctrl+_"="insert_name"
 "ctrl+d"="quick_filter"
 "ctrl+f"="find"
 "ctrl+t"="history"

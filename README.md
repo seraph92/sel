@@ -148,6 +148,7 @@ antigravity remote(VS Code 계열 원격 터미널)를 쓰면 키가 **내 PC(�
 | 서브셸 | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` |
 | 서브셸 화면 보기 | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` |
 | 키 프로파일 변경 | — | — | — | — | — |
+| 이름을 명령줄에 넣기 | `alt+enter` | `ctrl+_` | `ctrl+_` | — | `ctrl+_` |
 | 종료 | `f10`, `Esc 0` | `ctrl+q`, `Esc 0` | `f10`, `Esc 0` | `Esc 0` | `ctrl+q`, `Esc 0` |
 
 ## 설정 파일

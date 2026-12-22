@@ -57,6 +57,7 @@ actions! {
     Subshell => "서브셸", "Subshell",
     ShellPeek => "서브셸 화면 보기", "View subshell",
     SwitchProfile => "키 프로파일 변경", "Settings / Language",
+    InsertName => "이름을 명령줄에 넣기", "Insert name to cmdline",
 }
 
 impl Action {

@@ -6,6 +6,7 @@ description="macOS 클라이언트 + antigravity remote"
 [keys]
 "ctrl+]"="subshell"       # 제어 문자 구두점(도달 확인됨)
 "ctrl+\\"="shell_peek"    # 제어 문자 구두점(도달 확인됨)
+"ctrl+_"="insert_name"
 "ctrl+d"="quick_filter"
 "ctrl+f"="find"
 "ctrl+t"="history"        # 이전 확인으로 도달
