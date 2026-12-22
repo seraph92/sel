@@ -1,0 +1,23 @@
+[package]
+name = "sel"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = "0.4.46"
+crossterm = "0.29.0"
+flate2 = "1"
+libc = "0.2.192"
+ratatui = "0.30.2"
+serde = { version = "1.0.230", features = ["derive"] }
+thiserror = "2.0.21"
+toml = "1.2.3"
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.14.0"
+unicode-width = "0.2.3"
+tar = { version = "0.4", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

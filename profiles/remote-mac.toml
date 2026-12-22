@@ -1,0 +1,28 @@
+name="remote-mac"
+description="macOS 클라이언트 + antigravity remote"
+# 설계 근거: macOS 호스트 앱의 단축키는 주로 Cmd 이므로 Ctrl+문자는 터미널에 도달한다고 보고 mac 프로파일을 바탕으로 한다.
+# 다만 Ctrl+K(antigravity 대화 검색)·Ctrl+G(줄 이동)·Ctrl+P(빠른 열기)는 쓰지 않고, F 키(Fn 필요)와 Option 문자도 쓰지 않는다.
+# 삭제·팔레트는 Ctrl 단축키 없이 Esc 8 / Esc 9 로만 부른다. 예약 키 추정 표는 src/input/reserved.rs 의 MAC.
+[keys]
+"ctrl+]"="subshell"       # 제어 문자 구두점(도달 확인됨)
+"ctrl+\\"="shell_peek"    # 제어 문자 구두점(도달 확인됨)
+"ctrl+d"="quick_filter"
+"ctrl+f"="find"
+"ctrl+t"="history"        # 이전 확인으로 도달
+"ctrl+v"="view"
+"ctrl+e"="edit"           # 이전 확인으로 도달
+"ctrl+y"="copy"
+"ctrl+x"="move"           # 이전 확인으로 도달
+"ctrl+r"="rename"
+"ctrl+n"="mk_dir"         # 이전 확인으로 도달
+"ctrl+q"="quit"
+"ctrl+s"="toggle_mark"
+"ctrl+a"="mark_all"
+"ctrl+u"="unmark_all"
+"ctrl+w"="swap_panels"
+"ctrl+l"="refresh"
+"ctrl+b"="toggle_hidden"
+[keys_when_cmdline_empty]
+"?"="help"                # Ctrl+G(줄 이동) 대신
+[hints]
+slots=["help","find","view","edit","copy","move","mk_dir","delete","open_palette","quit"]

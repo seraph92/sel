@@ -1,0 +1,66 @@
+# Uncomment both the section and the settings you want to use. / 사용할 항목과 해당 섹션의 주석을 함께 해제하세요.
+# [general]
+# language = "en"  # en = English, ko = 한국어
+# keys = "mac"
+# theme = "default"
+# ambiguous_wide = false
+
+# [keys]
+# "ctrl+y" = "copy"
+# "f5" = "none"
+
+# [keys_when_cmdline_empty]
+# "m" = "toggle_mark"
+
+# [theme.mine]
+# base = "default"
+# panel.fg = "bright_white"
+# panel.bg = "#0b2a5b"
+# cursor_active = { fg = "black", bg = "bright_cyan", bold = true }
+# dir = { bold = true }
+
+# [commands]
+# interactive = ["glow", "k9s"]
+# interactive_remove = ["watch"]
+# force_color = true
+
+# [search]
+# exclude_dirs = [".git", "node_modules", "target"]
+# max_results = 10000
+# content_max_bytes = 8388608
+
+# [history]
+# persist = true
+# max_entries = 1000
+
+# [archive]
+# max_entries = 200000            # Index limit / 색인 항목 상한(넘으면 일부만 표시)
+# max_extract_bytes = 8589934592  # Extraction limit per operation / 한 번의 복사(해제) 총량 상한(8 GiB)
+# max_file_bytes = 4294967296     # Limit per file / 파일 하나의 상한(4 GiB)
+# view_max_bytes = 67108864       # F3 preview limit / F3 보기 상한(64 MiB)
+# name_encoding = "auto"          # Filename decoding / 비UTF-8 이름 해석: "auto"(CP949 시도) | "utf8"(변환 안 함) | "cp949"
+# tools = { xz = "/usr/bin/xz", "7z" = "/usr/bin/7zz" }  # Tool paths only, no arguments / 압축 도구 경로 덮어쓰기(bzip2, xz, zstd, 7z). 경로만 쓰며 인자는 불가
+
+# [subshell]
+# shell = ""             # Subshell executable / 서브셸(Ctrl+]) 프로그램. 비우면 $SHELL, 없으면 /bin/sh
+# cd_on_enter = true     # Change directory when entering an idle shell / 진입할 때 셸이 한가하면 활성 패널 경로로 cd
+# sync_cwd = true        # Sync directory on return / 복귀할 때 셸의 현재 디렉터리로 활성 패널 이동
+# buffer_kib = 1024      # Output buffer in KiB / 패널 화면 동안 셸 출력 보관량 64~16384 (KiB)
+
+# [remote]
+# connect_timeout_secs = 10     # SSH connection timeout in seconds / ssh 접속 제한 시간(초)
+# request_timeout_secs = 30     # Request timeout in seconds / 요청 하나의 응답 제한 시간(초)
+# read_chunk_kib = 32           # Read chunk size in KiB / 읽기 청크 크기 4~128 (KiB)
+# inflight = 8                  # Concurrent reads / 동시에 보내 둘 읽기 요청 수 1~32
+# max_entries = 200000          # Remote listing limit / 원격 디렉터리 항목 상한(넘으면 일부만 표시)
+# edit_max_bytes = 16777216     # Remote edit size limit / 원격 파일 편집(F4)으로 내려받을 최대 크기(바이트, 기본 16 MiB)
+# ssh_config = "/path/to/config"  # Optional SSH config file / ssh -F 로 넘길 설정 파일(선택)
+# interactive_auth = true       # Prompt for SSH credentials and host keys by default / false로 설정하면 대화형 인증 끄기
+# Never store secrets here. Use only a key path for identity. / 비밀번호·패스프레이즈·키 내용은 어디에도 저장하지 않습니다(키는 identity에 경로만).
+
+# [[remote.bookmarks]]
+# name = "개발 서버"
+# target = "seraph@dev.example.com:22"   # [user@]host[:port][/path] or SSH alias / [ssh://|sftp://][사용자@]호스트[:포트][/경로] 또는 ~/.ssh/config 별칭
+# path = "/home/seraph/work"             # Initial remote directory / 선택: 접속 후 시작 경로
+# identity = "~/.ssh/id_ed25519"         # Private key path / 선택: 키 파일 경로(-i)
+# interactive = false                    # Interactive authentication for this bookmark / 선택: 전역 설정이 꺼져 있어도 true면 이 접속에서 대화형 인증 사용

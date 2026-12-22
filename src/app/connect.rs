@@ -1,0 +1,145 @@
+//! 원격 접속 대화상자와 연결 끊기.
+use super::*;
+use crate::{
+    search::matcher::Matcher,
+    sftp::{ConnectSpec, Target},
+};
+#[derive(Default)]
+pub struct ConnectMenu {
+    pub query: CmdLine,
+    pub selected: usize,
+    /// 사용자가 ↑↓/Tab으로 목록을 직접 골랐는가(입력값보다 목록을 우선한다).
+    pub picked: bool,
+}
+impl AppState {
+    fn invalid_target(&mut self, error: &str) {
+        // 검증되지 않은 접속 문자열에는 비밀번호가 섞일 수 있다.
+        self.error_log.record("sftp.target", error);
+        self.message(error.into());
+    }
+    pub(super) fn open_connect(&mut self) {
+        self.dialog = Some(Dialog::Connect(ConnectMenu::default()))
+    }
+    /// 질의(초성/부분 일치)에 맞는 즐겨찾기의 `config.bookmarks` 인덱스.
+    pub fn connect_matches(&self, query: &str) -> Vec<usize> {
+        let matcher = Matcher::new(query);
+        self.config
+            .bookmarks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| matcher.is_match(&b.name) || matcher.is_match(&b.target.display()))
+            .map(|(i, _)| i)
+            .collect()
+    }
+    /// 접속 요청을 만든다(활성 패널). 잘못된 대상은 ssh 실행 전에 안내만 한다.
+    pub(super) fn begin_connect(&mut self, spec: ConnectSpec) -> Option<Effect> {
+        if let Err(e) = spec.target.validate() {
+            self.invalid_target(e);
+            return None;
+        }
+        let index = self.active;
+        Some(self.panels[index].connect(index, spec))
+    }
+    pub(super) fn connect_key(&mut self, k: KeyChord) -> Option<Effect> {
+        if k.ctrl || k.alt {
+            return None;
+        }
+        let Some(Dialog::Connect(menu)) = &mut self.dialog else {
+            return None;
+        };
+        let list = {
+            let q = menu.query.text.clone();
+            self.connect_matches(&q)
+        };
+        let Some(Dialog::Connect(menu)) = &mut self.dialog else {
+            return None;
+        };
+        let last = list.len().saturating_sub(1);
+        match k.key {
+            Key::Esc => self.dialog = None,
+            Key::Up => {
+                menu.selected = menu.selected.saturating_sub(1);
+                menu.picked = true
+            }
+            Key::Down | Key::Tab => {
+                menu.selected = (menu.selected + 1).min(last);
+                menu.picked = true
+            }
+            Key::Enter => {
+                let input = Target::parse(menu.query.text.trim());
+                let chosen = list.get(menu.selected).copied();
+                let use_list = chosen.is_some() && (menu.picked || input.is_err());
+                let spec = if use_list {
+                    let b = &self.config.bookmarks[chosen.unwrap()];
+                    Ok(ConnectSpec {
+                        target: b.target.clone(),
+                        identity: b.identity.clone(),
+                    })
+                } else {
+                    input.map(|target| ConnectSpec {
+                        target,
+                        identity: None,
+                    })
+                };
+                match spec {
+                    Ok(spec) => {
+                        self.dialog = None;
+                        return self.begin_connect(spec);
+                    }
+                    Err(e) => self.invalid_target(e),
+                }
+            }
+            key => {
+                menu.query.edit(key);
+                menu.selected = 0;
+                menu.picked = false
+            }
+        }
+        None
+    }
+    /// `cd sftp://…`: 대상 문자열을 검증해 접속한다.
+    pub(super) fn connect_to(&mut self, arg: &str) -> Option<Effect> {
+        match Target::parse(arg) {
+            Ok(target) => self.begin_connect(ConnectSpec {
+                target,
+                identity: None,
+            }),
+            Err(e) => {
+                self.invalid_target(e);
+                None
+            }
+        }
+    }
+    /// 활성 패널의 원격 연결을 닫고, 그 연결을 쓰는 모든 패널을 마지막 로컬 위치로 되돌린다.
+    pub(super) fn disconnect(&mut self) {
+        let active = &self.panels[self.active];
+        if active.vfs.kind() != VfsKind::Remote {
+            self.message(
+                crate::i18n::pick("원격에 연결되어 있지 않습니다", "No remote connection").into(),
+            );
+            return;
+        }
+        let id = active.vfs.id;
+        self.queued.push(Effect::Disconnect { id });
+        for i in 0..2 {
+            let p = &mut self.panels[i];
+            if p.vfs.id == id || p.pending_vfs.id == id {
+                p.cancel_open();
+                let home = if p.last_local.as_os_str().is_empty() {
+                    self.home.clone().unwrap_or_else(|| "/".into())
+                } else {
+                    p.last_local.clone()
+                };
+                let effect = p.load_at(
+                    i,
+                    Location {
+                        vfs: VfsRef::local(),
+                        path: home,
+                    },
+                );
+                self.queued.push(effect);
+            }
+        }
+        self.message(crate::i18n::pick("연결을 끊었습니다", "Disconnected").into());
+    }
+}

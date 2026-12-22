@@ -1,0 +1,26 @@
+name="remote-win"
+description="Windows 클라이언트 + antigravity remote"
+# 설계 근거: Windows에서는 Ctrl+문자 전부가 OS·Chrome·antigravity(VS Code 계열)에 선점될 수 있다고 보고
+# Ctrl+문자를 쓰지 않는다. 복사·이동·삭제·새폴더·종료·팔레트는 Esc+숫자(Alt+숫자와 같은 바이트)로만 부른다.
+# 예약 키 추정 표는 src/input/reserved.rs 의 WINDOWS 이며 tests/remote_sets.rs 가 이 파일이 그 키를 쓰지 않음을 검사한다.
+[keys]
+# Ctrl+] / Ctrl+\ 는 사용자가 도달을 확인한 제어 문자 구두점 키(Ctrl+K·Ctrl+P 등 예약 키와 무관)
+"ctrl+]"="subshell"
+"ctrl+\\"="shell_peek"
+# F2~F4: 예약 표(F1 도움말·F5 새로고침·F6 주소창·F7 캐럿 브라우징·F9~F12)에서 제외된 F 키. 도달은 --keytest --check 로 확인
+f2="find"
+f3="view"
+f4="edit"
+[keys_when_cmdline_empty]
+# 아래 구두점 키는 수정자가 없어 호스트가 가로채지 않는다(명령줄이 비었을 때만 동작, 글자가 있으면 문자로 입력)
+"?"="help"          # Chrome·antigravity F1 도움말을 피함
+"="="quick_filter"  # Ctrl+D(북마크)·Ctrl+E(주소창 검색)를 피함
+"#"="toggle_hidden" # Ctrl+B(사이드바)·Alt+. 를 피함. `.`·`/`는 `./run.sh`·`/bin/ls` 입력과 겹쳐 쓰지 않는다
+","="swap_panels"   # Ctrl+W(탭 닫기)를 피함
+";"="history"       # Ctrl+H(방문 기록)·Ctrl+X 를 피함
+"@"="connect"       # Ctrl+K(antigravity 대화 검색)를 피함
+"+"="mark_all"      # classic 과 같은 선택 키
+"-"="unmark_all"
+"*"="invert_marks"
+[hints]
+slots=["help","find","view","edit","copy","move","mk_dir","delete","open_palette","quit"]
