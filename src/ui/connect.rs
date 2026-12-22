@@ -1,5 +1,8 @@
 use super::{cmdline, put};
-use crate::{app::AppState, app::ConnectMenu, text::*};
+use crate::{
+    app::{AppState, ConnectEntry, ConnectMenu},
+    text::*,
+};
 use ratatui::Frame;
 pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
     let r = f.area();
@@ -7,7 +10,12 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
     let h = (r.height - 4).min(20);
     let x = (r.width - w) / 2;
     let y = (r.height - h) / 2;
-    let list = state.connect_matches(&menu.query.text);
+    let list = state.connect_entries(&menu.query.text);
+    let bookmark_count = list
+        .iter()
+        .filter(|e| matches!(e, ConnectEntry::Bookmark(_)))
+        .count();
+    let recent_count = list.len() - bookmark_count;
     let rows = usize::from(h - 3);
     let first = (menu.selected + 1).saturating_sub(rows);
     let t = &state.theme;
@@ -40,26 +48,36 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
                 w,
                 &crate::localized!(
                     format,
-                    " 즐겨찾기 {}개  ↑↓ 선택",
-                    " {} bookmarks  ↑↓ select",
-                    list.len()
+                    " 즐겨찾기 {} · 최근 {}  ↑↓ 선택  Enter 재연결",
+                    " {} bookmarks · {} recent  ↑↓ select  Enter reconnect",
+                    bookmark_count,
+                    recent_count
                 ),
                 t.dialog_title,
             ),
             _ => {
                 let idx = first + usize::from(i - 2);
-                if let Some(&b) = list.get(idx) {
-                    let b = &state.config.bookmarks[b];
-                    let line = sanitize_display(&format!(
-                        "{}  {}{}",
-                        b.name,
-                        b.target.display(),
-                        b.target
-                            .path
-                            .as_ref()
-                            .map(|p| format!(":{}", p.display()))
-                            .unwrap_or_default()
-                    ));
+                if let Some(entry) = list.get(idx) {
+                    let line = match entry {
+                        ConnectEntry::Bookmark(b) => {
+                            let b = &state.config.bookmarks[*b];
+                            sanitize_display(&format!(
+                                "[★] {}  {}{}",
+                                b.name,
+                                b.target.display(),
+                                b.target
+                                    .path
+                                    .as_ref()
+                                    .map(|p| format!(":{}", p.display()))
+                                    .unwrap_or_default()
+                            ))
+                        }
+                        ConnectEntry::Recent(host) => sanitize_display(&format!(
+                            "[{}] {}",
+                            crate::i18n::pick("최근", "Recent"),
+                            host
+                        )),
+                    };
                     let row = format!(" {}", truncate_end(&line, usize::from(w) - 2, ellipsis()));
                     put(
                         f,

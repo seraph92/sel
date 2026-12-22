@@ -80,7 +80,7 @@ fn ctrl_k_opens_the_menu_and_bookmarks_filter_by_initials() {
         bookmark("개발 서버", "me@dev.example.com:2222", Some("/srv/앱 폴더")),
         bookmark("백업 NAS", "nas", None),
     ];
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     assert!(matches!(s.dialog, Some(Dialog::Connect(_))));
     let text = screen(&s);
     assert!(
@@ -150,7 +150,7 @@ fn typed_target_connects_and_invalid_input_never_leaves_the_dialog_as_an_effect(
 fn typed_input_wins_unless_the_list_was_picked() {
     let mut s = state();
     s.config.bookmarks = vec![bookmark("dev", "me@dev.example.com", None)];
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     type_text(&mut s, "dev");
     let (_, spec) = connect_effect(key(&mut s, KeyCode::Enter));
     assert_eq!(
@@ -160,7 +160,7 @@ fn typed_input_wins_unless_the_list_was_picked() {
     assert!(spec.identity.is_none());
     let mut s = state();
     s.config.bookmarks = vec![bookmark("dev", "me@dev.example.com", None)];
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     type_text(&mut s, "dev");
     key(&mut s, KeyCode::Down);
     let (_, spec) = connect_effect(key(&mut s, KeyCode::Enter));
@@ -171,15 +171,43 @@ fn typed_input_wins_unless_the_list_was_picked() {
     // 입력이 비어 있으면 목록의 첫 항목
     let mut s = state();
     s.config.bookmarks = vec![bookmark("dev", "me@dev.example.com", None)];
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     let (_, spec) = connect_effect(key(&mut s, KeyCode::Enter));
     assert_eq!(spec.target.host, "dev.example.com");
     // Esc로 닫으면 효과 없음
     let mut s = state();
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     type_text(&mut s, "host");
     assert!(key(&mut s, KeyCode::Esc).is_empty());
     assert!(s.dialog.is_none());
+}
+
+#[test]
+fn recent_hosts_persist_and_reconnect() {
+    let dir = tempfile::tempdir().unwrap();
+    let recent_file = dir.path().join("recent_hosts");
+    let mut s = state();
+    s.set_recent_hosts_path(Some(recent_file.clone()));
+
+    press(&mut s, KeyCode::Char('c'), M::ALT);
+    type_text(&mut s, "dev@example.com:2222/srv");
+    let eff = key(&mut s, KeyCode::Enter);
+    assert!(eff.iter().any(|e| matches!(e, Effect::Connect { .. })));
+    assert_eq!(s.recent_hosts, vec!["dev@example.com:2222/srv"]);
+
+    // 새 세션에서 파일로부터 다시 읽히고 Alt+C 목록에 표시됨
+    let mut s2 = state();
+    s2.set_recent_hosts_path(Some(recent_file));
+    assert_eq!(
+        s2.connect_entries(""),
+        vec![sel::app::ConnectEntry::Recent(
+            "dev@example.com:2222/srv".into()
+        )]
+    );
+    press(&mut s2, KeyCode::Char('c'), M::ALT);
+    key(&mut s2, KeyCode::Down);
+    let eff = key(&mut s2, KeyCode::Enter);
+    assert!(eff.iter().any(|e| matches!(e, Effect::Connect { .. })));
 }
 
 #[test]
@@ -585,7 +613,7 @@ fn connection_failure_outlives_status_without_auth_input() {
     let tmp = tempdir().unwrap();
     let mut s = state();
     s.error_log = sel::error_log::ErrorLog::new(Some(tmp.path().join("logs")));
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     type_text(&mut s, "seraph@localhost:2222/home/seraph");
     let effects = key(&mut s, KeyCode::Enter);
     let [Effect::Connect { r#gen, .. }] = effects.as_slice() else {
@@ -603,7 +631,7 @@ fn connection_failure_outlives_status_without_auth_input() {
     s.now = std::time::Duration::from_secs(4);
     update(&mut s, AppEvent::Tick);
     assert!(s.status.is_none());
-    press(&mut s, KeyCode::Char('k'), M::CONTROL);
+    press(&mut s, KeyCode::Char('c'), M::ALT);
     type_text(&mut s, "user:private-password@host");
     key(&mut s, KeyCode::Enter);
     let path = fs::read_dir(tmp.path().join("logs"))

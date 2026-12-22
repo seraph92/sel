@@ -259,6 +259,9 @@ fn run() -> Result<Vec<String>> {
         state_dir.as_deref(),
         home.as_deref(),
     ));
+    let recent_path = sel::history::default_path(state_dir.as_deref(), home.as_deref())
+        .map(|p| p.with_file_name("recent_hosts"));
+    state.set_recent_hosts_path(recent_path);
     state.error_log = sel::error_log::ErrorLog::new(sel::error_log::default_dir(
         state_dir.as_deref(),
         home.as_deref(),

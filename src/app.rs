@@ -8,7 +8,7 @@ mod filter;
 mod find;
 mod history;
 pub mod profile;
-pub use connect::ConnectMenu;
+pub use connect::{ConnectEntry, ConnectMenu};
 pub use find::{FindHit, FindState};
 pub use profile::ProfileMenu;
 pub mod jobs;
@@ -444,6 +444,8 @@ pub struct AppState {
     pub config: crate::config::Config,
     pub theme: crate::ui::theme::Theme,
     pub history: crate::history::History,
+    pub recent_hosts: Vec<String>,
+    pub recent_hosts_path: Option<PathBuf>,
     pub error_log: crate::error_log::ErrorLog,
     pub view: ViewMode,
     pub output: OutputLog,
@@ -564,6 +566,8 @@ impl AppState {
             config: Default::default(),
             theme: crate::ui::theme::Theme::for_terminal(),
             history: Default::default(),
+            recent_hosts: vec![],
+            recent_hosts_path: None,
             error_log: Default::default(),
             view: ViewMode::Panels,
             output: Default::default(),

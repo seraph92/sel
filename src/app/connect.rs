@@ -4,6 +4,14 @@ use crate::{
     search::matcher::Matcher,
     sftp::{ConnectSpec, Target},
 };
+const MAX_RECENT_HOSTS: usize = 20;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnectEntry {
+    Bookmark(usize),
+    Recent(String),
+}
+
 #[derive(Default)]
 pub struct ConnectMenu {
     pub query: CmdLine,
@@ -11,7 +19,56 @@ pub struct ConnectMenu {
     /// 사용자가 ↑↓/Tab으로 목록을 직접 골랐는가(입력값보다 목록을 우선한다).
     pub picked: bool,
 }
+fn format_target(t: &Target) -> String {
+    format!(
+        "{}{}",
+        t.display(),
+        t.path
+            .as_ref()
+            .map(|p| format!("/{}", p.to_string_lossy().trim_start_matches('/')))
+            .unwrap_or_default()
+    )
+}
 impl AppState {
+    pub fn set_recent_hosts_path(&mut self, path: Option<PathBuf>) {
+        if let Some(p) = &path
+            && let Ok(raw) = std::fs::read_to_string(p)
+        {
+            self.recent_hosts = raw
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && Target::parse(l).is_ok())
+                .take(MAX_RECENT_HOSTS)
+                .map(String::from)
+                .collect();
+        }
+        self.recent_hosts_path = path;
+    }
+    fn record_recent_host(&mut self, target: &Target) {
+        let entry = format_target(target);
+        self.recent_hosts.retain(|h| h != &entry);
+        self.recent_hosts.insert(0, entry);
+        self.recent_hosts.truncate(MAX_RECENT_HOSTS);
+        if let Some(path) = &self.recent_hosts_path {
+            if let Some(dir) = path.parent()
+                && !dir.exists()
+            {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(path)
+            {
+                let _ = f.write_all(self.recent_hosts.join("\n").as_bytes());
+                let _ = f.write_all(b"\n");
+            }
+        }
+    }
     fn invalid_target(&mut self, error: &str) {
         // 검증되지 않은 접속 문자열에는 비밀번호가 섞일 수 있다.
         self.error_log.record("sftp.target", error);
@@ -31,12 +88,34 @@ impl AppState {
             .map(|(i, _)| i)
             .collect()
     }
+    /// 즐겨찾기와 최근 접속 목록(즐겨찾기와 중복 제외)을 합쳐 반환한다.
+    pub fn connect_entries(&self, query: &str) -> Vec<ConnectEntry> {
+        let matcher = Matcher::new(query);
+        let mut out: Vec<ConnectEntry> = self
+            .connect_matches(query)
+            .into_iter()
+            .map(ConnectEntry::Bookmark)
+            .collect();
+        let bookmark_targets: std::collections::HashSet<String> = self
+            .config
+            .bookmarks
+            .iter()
+            .map(|b| format_target(&b.target))
+            .collect();
+        for host in &self.recent_hosts {
+            if !bookmark_targets.contains(host) && matcher.is_match(host) {
+                out.push(ConnectEntry::Recent(host.clone()));
+            }
+        }
+        out
+    }
     /// 접속 요청을 만든다(활성 패널). 잘못된 대상은 ssh 실행 전에 안내만 한다.
     pub(super) fn begin_connect(&mut self, spec: ConnectSpec) -> Option<Effect> {
         if let Err(e) = spec.target.validate() {
             self.invalid_target(e);
             return None;
         }
+        self.record_recent_host(&spec.target);
         let index = self.active;
         Some(self.panels[index].connect(index, spec))
     }
@@ -44,13 +123,11 @@ impl AppState {
         if k.ctrl || k.alt {
             return None;
         }
-        let Some(Dialog::Connect(menu)) = &mut self.dialog else {
-            return None;
+        let q = match &self.dialog {
+            Some(Dialog::Connect(menu)) => menu.query.text.clone(),
+            _ => return None,
         };
-        let list = {
-            let q = menu.query.text.clone();
-            self.connect_matches(&q)
-        };
+        let list = self.connect_entries(&q);
         let Some(Dialog::Connect(menu)) = &mut self.dialog else {
             return None;
         };
@@ -67,14 +144,24 @@ impl AppState {
             }
             Key::Enter => {
                 let input = Target::parse(menu.query.text.trim());
-                let chosen = list.get(menu.selected).copied();
+                let chosen = list.get(menu.selected);
                 let use_list = chosen.is_some() && (menu.picked || input.is_err());
                 let spec = if use_list {
-                    let b = &self.config.bookmarks[chosen.unwrap()];
-                    Ok(ConnectSpec {
-                        target: b.target.clone(),
-                        identity: b.identity.clone(),
-                    })
+                    match chosen.unwrap() {
+                        ConnectEntry::Bookmark(idx) => {
+                            let b = &self.config.bookmarks[*idx];
+                            Ok(ConnectSpec {
+                                target: b.target.clone(),
+                                identity: b.identity.clone(),
+                            })
+                        }
+                        ConnectEntry::Recent(host) => {
+                            Target::parse(host).map(|target| ConnectSpec {
+                                target,
+                                identity: None,
+                            })
+                        }
+                    }
                 } else {
                     input.map(|target| ConnectSpec {
                         target,
