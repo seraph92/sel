@@ -278,6 +278,12 @@ fn recent_hosts_persist_and_reconnect() {
     assert_eq!(s2.config.bookmarks[0].name, "운영 서버");
     let renamed = std::fs::read_to_string(&cfg).unwrap();
     assert!(renamed.contains("name = \"운영 서버\""));
+
+    // Delete로 즐겨찾기 삭제 및 설정 파일 반영
+    key(&mut s2, KeyCode::Delete);
+    assert!(s2.config.bookmarks.is_empty());
+    let after_del = std::fs::read_to_string(&cfg).unwrap();
+    assert!(!after_del.contains("[[remote.bookmarks]]"));
 }
 
 #[test]

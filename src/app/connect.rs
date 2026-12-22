@@ -96,7 +96,92 @@ fn replace_bookmark_name(content: &str, old_name: &str, target: &str, new_name: 
     }
     out
 }
+fn remove_bookmark_block(content: &str, name: &str, target: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut in_bookmark = false;
+    let mut block_lines: Vec<&str> = Vec::new();
+    let mut removed = false;
+    let flush = |out: &mut String, lines: &mut Vec<&str>, removed: &mut bool| {
+        if lines.is_empty() {
+            return;
+        }
+        let target_needle = format!("\"{}\"", toml_escape(target));
+        let name_needle = format!("\"{}\"", toml_escape(name));
+        let has_target = lines.iter().any(|l| {
+            let t = l.trim();
+            t.starts_with("target") && t.contains(&target_needle)
+        });
+        let has_name = lines.iter().any(|l| {
+            let t = l.trim();
+            t.starts_with("name") && t.contains(&name_needle)
+        });
+        if !*removed && has_target && has_name {
+            *removed = true;
+            lines.clear();
+        } else {
+            for l in lines.drain(..) {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+    };
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed == "[[remote.bookmarks]]" {
+            if in_bookmark {
+                flush(&mut out, &mut block_lines, &mut removed);
+            }
+            in_bookmark = true;
+            block_lines.push(line);
+        } else if in_bookmark && trimmed.starts_with('[') && trimmed.ends_with(']') {
+            flush(&mut out, &mut block_lines, &mut removed);
+            in_bookmark = false;
+            out.push_str(line);
+            out.push('\n');
+        } else if in_bookmark {
+            block_lines.push(line);
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if in_bookmark {
+        flush(&mut out, &mut block_lines, &mut removed);
+    }
+    out
+}
 impl AppState {
+    fn remove_bookmark_file(&self, name: &str, target: &Target) -> Result<(), String> {
+        let Some(path) = self.config_path.clone() else {
+            return Err(crate::i18n::pick(
+                "설정 파일 경로를 알 수 없어 저장하지 못했습니다",
+                "Config path unavailable; bookmark not removed",
+            )
+            .into());
+        };
+        let content = std::fs::read_to_string(&path).map_err(|e| crate::error::describe(&e))?;
+        let updated = remove_bookmark_block(&content, name, &target.display());
+        std::fs::write(&path, updated).map_err(|e| crate::error::describe(&e))
+    }
+    fn remove_bookmark(&mut self, idx: usize) {
+        if idx >= self.config.bookmarks.len() {
+            return;
+        }
+        let b = self.config.bookmarks.remove(idx);
+        match self.remove_bookmark_file(&b.name, &b.target) {
+            Ok(()) => self.message(crate::localized!(
+                format,
+                "즐겨찾기에서 삭제했습니다: {}",
+                "Removed bookmark: {}",
+                b.name
+            )),
+            Err(err) => self.message(crate::localized!(
+                format,
+                "즐겨찾기 삭제 저장 실패(이번 실행에만 적용): {err}",
+                "Failed to save bookmark removal (session only): {err}"
+            )),
+        }
+    }
     fn update_bookmark_name_file(
         &self,
         old_name: &str,
@@ -416,12 +501,18 @@ impl AppState {
                 menu.picked = true
             }
             Key::Delete if menu.picked || menu.query.text.is_empty() => {
-                if let Some(ConnectEntry::Recent(host)) = list.get(menu.selected).cloned() {
-                    self.remove_recent_host(&host);
-                    let new_len = self.connect_entries(&q).len();
-                    if let Some(Dialog::Connect(menu)) = &mut self.dialog {
-                        menu.selected = menu.selected.min(new_len.saturating_sub(1));
+                match list.get(menu.selected).cloned() {
+                    Some(ConnectEntry::Recent(host)) => {
+                        self.remove_recent_host(&host);
                     }
+                    Some(ConnectEntry::Bookmark(idx)) => {
+                        self.remove_bookmark(idx);
+                    }
+                    None => (),
+                }
+                let new_len = self.connect_entries(&q).len();
+                if let Some(Dialog::Connect(menu)) = &mut self.dialog {
+                    menu.selected = menu.selected.min(new_len.saturating_sub(1));
                 }
             }
             Key::Enter => {
