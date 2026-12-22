@@ -267,6 +267,17 @@ fn recent_hosts_persist_and_reconnect() {
         s2.connect_entries("")[0],
         sel::app::ConnectEntry::Bookmark(0)
     ));
+
+    // Alt+R로 즐겨찾기 이름 변경 및 설정 파일 반영
+    press(&mut s2, KeyCode::Char('r'), M::ALT);
+    for _ in 0..30 {
+        key(&mut s2, KeyCode::Backspace);
+    }
+    type_text(&mut s2, "운영 서버");
+    key(&mut s2, KeyCode::Enter);
+    assert_eq!(s2.config.bookmarks[0].name, "운영 서버");
+    let renamed = std::fs::read_to_string(&cfg).unwrap();
+    assert!(renamed.contains("name = \"운영 서버\""));
 }
 
 #[test]

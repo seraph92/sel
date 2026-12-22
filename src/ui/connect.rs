@@ -34,10 +34,17 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
                 x,
                 at,
                 w,
-                crate::i18n::pick(
-                    " 연결  user@host[:포트][/경로] 또는 ssh 별칭  Enter 접속  Esc 닫기",
-                    " Connect  user@host[:port][/path] or SSH alias  Enter connect  Esc close",
-                ),
+                if menu.renaming.is_some() {
+                    crate::i18n::pick(
+                        " 즐겨찾기 이름 변경  Enter 저장  Esc 취소",
+                        " Rename bookmark  Enter save  Esc cancel",
+                    )
+                } else {
+                    crate::i18n::pick(
+                        " 연결  user@host[:포트][/경로] 또는 ssh 별칭  Enter 접속  Esc 닫기",
+                        " Connect  user@host[:port][/path] or SSH alias  Enter connect  Esc close",
+                    )
+                },
                 t.dialog_title,
             ),
             1 => cmdline::input(f, x + 1, at, w - 2, &menu.query, t.dialog),
@@ -46,13 +53,22 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
                 x,
                 at,
                 w,
-                &crate::localized!(
-                    format,
-                    " 즐겨찾기 {} · 최근 {}  Enter 접속  Alt+B 즐겨찾기  Del 삭제",
-                    " {} bookmarks · {} recent  Enter connect  Alt+B bookmark  Del remove",
-                    bookmark_count,
-                    recent_count
-                ),
+                if menu.renaming.is_some() {
+                    crate::i18n::pick(
+                        " 새 이름을 입력하고 Enter를 누르세요",
+                        " Type a new name and press Enter",
+                    )
+                    .into()
+                } else {
+                    crate::localized!(
+                        format,
+                        " 즐겨찾기 {} · 최근 {}  Alt+B 추가  Alt+R 이름  Del 삭제",
+                        " {} bookmarks · {} recent  Alt+B add  Alt+R rename  Del remove",
+                        bookmark_count,
+                        recent_count
+                    )
+                }
+                .as_str(),
                 t.dialog_title,
             ),
             _ => {

@@ -18,6 +18,8 @@ pub struct ConnectMenu {
     pub selected: usize,
     /// 사용자가 ↑↓/Tab으로 목록을 직접 골랐는가(입력값보다 목록을 우선한다).
     pub picked: bool,
+    /// 즐겨찾기 이름 변경 중인 `config.bookmarks` 인덱스.
+    pub renaming: Option<usize>,
 }
 pub(super) fn format_target(t: &Target) -> String {
     format!(
@@ -32,7 +34,86 @@ pub(super) fn format_target(t: &Target) -> String {
 fn toml_escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
 }
+fn replace_bookmark_name(content: &str, old_name: &str, target: &str, new_name: &str) -> String {
+    let mut out = String::with_capacity(content.len() + new_name.len());
+    let mut in_bookmark = false;
+    let mut block_lines: Vec<&str> = Vec::new();
+    let flush = |out: &mut String, lines: &mut Vec<&str>, replaced: &mut bool| {
+        if lines.is_empty() {
+            return;
+        }
+        let target_needle = format!("\"{}\"", toml_escape(target));
+        let name_needle = format!("\"{}\"", toml_escape(old_name));
+        let has_target = lines.iter().any(|l| {
+            let t = l.trim();
+            t.starts_with("target") && t.contains(&target_needle)
+        });
+        let has_name = lines.iter().any(|l| {
+            let t = l.trim();
+            t.starts_with("name") && t.contains(&name_needle)
+        });
+        if !*replaced && has_target && has_name {
+            *replaced = true;
+            for l in lines.drain(..) {
+                let t = l.trim_start();
+                if t.starts_with("name") && t.contains('=') {
+                    out.push_str(&format!("name = \"{}\"\n", toml_escape(new_name)));
+                } else {
+                    out.push_str(l);
+                    out.push('\n');
+                }
+            }
+        } else {
+            for l in lines.drain(..) {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+    };
+    let mut replaced = false;
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed == "[[remote.bookmarks]]" {
+            if in_bookmark {
+                flush(&mut out, &mut block_lines, &mut replaced);
+            }
+            in_bookmark = true;
+            block_lines.push(line);
+        } else if in_bookmark && trimmed.starts_with('[') && trimmed.ends_with(']') {
+            flush(&mut out, &mut block_lines, &mut replaced);
+            in_bookmark = false;
+            out.push_str(line);
+            out.push('\n');
+        } else if in_bookmark {
+            block_lines.push(line);
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if in_bookmark {
+        flush(&mut out, &mut block_lines, &mut replaced);
+    }
+    out
+}
 impl AppState {
+    fn update_bookmark_name_file(
+        &self,
+        old_name: &str,
+        target: &Target,
+        new_name: &str,
+    ) -> Result<(), String> {
+        let Some(path) = self.config_path.clone() else {
+            return Err(crate::i18n::pick(
+                "설정 파일 경로를 알 수 없어 저장하지 못했습니다",
+                "Config path unavailable; bookmark not saved",
+            )
+            .into());
+        };
+        let content = std::fs::read_to_string(&path).map_err(|e| crate::error::describe(&e))?;
+        let updated = replace_bookmark_name(&content, old_name, &target.display(), new_name);
+        std::fs::write(&path, updated).map_err(|e| crate::error::describe(&e))
+    }
     fn save_bookmark(&mut self, name: &str, target: &Target) -> Result<(), String> {
         let Some(path) = self.config_path.clone() else {
             return Err(crate::i18n::pick(
@@ -129,6 +210,7 @@ impl AppState {
             )),
         }
         if let Some(Dialog::Connect(menu)) = &mut self.dialog {
+            menu.query = CmdLine::default();
             menu.selected = 0;
             menu.picked = false;
         }
@@ -205,7 +287,11 @@ impl AppState {
             .bookmarks
             .iter()
             .enumerate()
-            .filter(|(_, b)| matcher.is_match(&b.name) || matcher.is_match(&b.target.display()))
+            .filter(|(_, b)| {
+                matcher.is_match(&b.name)
+                    || matcher.is_match(&b.target.display())
+                    || matcher.is_match(&format_target(&b.target))
+            })
             .map(|(i, _)| i)
             .collect()
     }
@@ -240,6 +326,62 @@ impl AppState {
         Some(self.panels[index].connect(index, spec))
     }
     pub(super) fn connect_key(&mut self, k: KeyChord) -> Option<Effect> {
+        // 즐겨찾기 이름 변경 모드 처리
+        if let Some(Dialog::Connect(menu)) = &mut self.dialog
+            && let Some(idx) = menu.renaming
+        {
+            if k.ctrl || k.alt {
+                return None;
+            }
+            match k.key {
+                Key::Esc => {
+                    menu.renaming = None;
+                    menu.query = CmdLine::default();
+                }
+                Key::Enter => {
+                    let new_name = menu.query.text.trim().to_owned();
+                    if new_name.is_empty() {
+                        self.message(crate::i18n::pick("이름을 입력하세요", "Enter a name").into());
+                        return None;
+                    }
+                    menu.renaming = None;
+                    menu.query = CmdLine::default();
+                    if let Some(b) = self.config.bookmarks.get_mut(idx) {
+                        let old_name = std::mem::replace(&mut b.name, new_name.clone());
+                        let target = b.target.clone();
+                        match self.update_bookmark_name_file(&old_name, &target, &new_name) {
+                            Ok(()) => self.message(crate::localized!(
+                                format,
+                                "즐겨찾기 이름을 바꿨습니다: {new_name}",
+                                "Renamed bookmark: {new_name}"
+                            )),
+                            Err(err) => self.message(crate::localized!(
+                                format,
+                                "이름 저장 실패(이번 실행에만 적용): {err}",
+                                "Failed to save name (session only): {err}"
+                            )),
+                        }
+                    }
+                }
+                key => menu.query.edit(key),
+            }
+            return None;
+        }
+        if k.alt && !k.ctrl && k.key == Key::Char('r') {
+            let (q, selected) = match &self.dialog {
+                Some(Dialog::Connect(menu)) => (menu.query.text.clone(), menu.selected),
+                _ => return None,
+            };
+            if let Some(ConnectEntry::Bookmark(idx)) = self.connect_entries(&q).get(selected)
+                && let Some(name) = self.config.bookmarks.get(*idx).map(|b| b.name.clone())
+                && let Some(Dialog::Connect(menu)) = &mut self.dialog
+            {
+                let cursor = text::clusters(&name).count();
+                menu.renaming = Some(*idx);
+                menu.query = CmdLine { text: name, cursor };
+            }
+            return None;
+        }
         if k.alt && !k.ctrl && k.key == Key::Char('b') {
             let (q, selected, picked) = match &self.dialog {
                 Some(Dialog::Connect(menu)) => {
