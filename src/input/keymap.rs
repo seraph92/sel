@@ -138,6 +138,10 @@ impl Keymap {
     pub fn declared(&self) -> &[Declared] {
         &self.declared
     }
+    pub fn hint_action(&self, index: usize) -> Option<Action> {
+        let slot = self.slots.get(index)?;
+        Action::named(slot)
+    }
     pub fn labels(&self, a: Action) -> String {
         let mut keys: Vec<_> = self
             .keys

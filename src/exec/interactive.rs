@@ -38,7 +38,12 @@ impl Return {
             }
         }
         enable_raw_mode()?;
-        execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All))?;
+        execute!(
+            stdout(),
+            EnterAlternateScreen,
+            event::EnableMouseCapture,
+            Clear(ClearType::All)
+        )?;
         self.restored = true;
         Ok(())
     }
@@ -71,7 +76,12 @@ pub fn run(mut command: Command, cwd: &Path, pause: bool) -> io::Result<ExitStat
     }
     guard.previous = Some(old);
     disable_raw_mode()?;
-    execute!(stdout(), LeaveAlternateScreen, Show)?;
+    execute!(
+        stdout(),
+        event::DisableMouseCapture,
+        LeaveAlternateScreen,
+        Show
+    )?;
     let mut child = command.current_dir(cwd).spawn()?;
     let status = child.wait()?;
     if pause {

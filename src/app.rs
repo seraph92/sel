@@ -473,8 +473,10 @@ pub struct AppState {
     pub dialog: Option<Dialog>,
     pub dirty: bool,
     pub should_quit: bool,
+    last_click: Option<(usize, usize, Duration)>,
     /// 서브셸이 실행 중이고 프롬프트 대기가 아니다(메인 루프가 갱신).
     pub subshell_busy: bool,
+    pub viewer: Option<crate::viewer::Viewer>,
     /// 열려 있는 서브셸 화면 오버레이(읽기 전용).
     pub peek: Option<Box<crate::vt::Snapshot>>,
     pub rows: usize,
@@ -568,7 +570,9 @@ impl AppState {
             dialog: None,
             dirty: true,
             should_quit: false,
+            last_click: None,
             subshell_busy: false,
+            viewer: None,
             peek: None,
             rows: 1,
             now: Duration::ZERO,
@@ -854,9 +858,30 @@ impl AppState {
             }
         }
     }
+    pub fn open_viewer(&mut self, path: &std::path::Path) {
+        self.dirty = true;
+        match crate::viewer::Viewer::open(path, self.config.viewer) {
+            Ok(v) => self.viewer = Some(v),
+            Err(e) => {
+                self.stage = None;
+                let msg = crate::error::describe(&e);
+                self.error_log.record("viewer", &msg);
+                self.message(msg)
+            }
+        }
+    }
     fn key(&mut self, k: KeyChord) -> Option<Effect> {
         self.dirty = true;
         if self.running.as_ref().is_some_and(|r| r.quitting) {
+            return None;
+        }
+        if self.dialog.is_none()
+            && let Some(v) = &mut self.viewer
+        {
+            if v.key(k, self.width, self.rows + 6) {
+                self.viewer = None;
+                self.stage = None;
+            }
             return None;
         }
         if self.peek.is_some() {
@@ -929,6 +954,98 @@ impl AppState {
         }
         None
     }
+    fn mouse(&mut self, m: crossterm::event::MouseEvent) -> Option<Effect> {
+        use crossterm::event::{MouseButton, MouseEventKind};
+        if self.dialog.is_some() || self.peek.is_some() {
+            return None;
+        }
+        let col = usize::from(m.column);
+        let row = usize::from(m.row);
+        let w = self.width;
+        let hint_row = self.rows + 5;
+        let panel_idx = usize::from(col >= w / 2);
+        match m.kind {
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                let delta = if matches!(m.kind, MouseEventKind::ScrollUp) {
+                    -3isize
+                } else {
+                    3isize
+                };
+                if self.view == ViewMode::Output {
+                    let action = if delta < 0 { CursorUp } else { CursorDown };
+                    for _ in 0..3 {
+                        self.scroll_output(action);
+                    }
+                    return None;
+                }
+                let p = &mut self.panels[panel_idx];
+                if delta < 0 {
+                    p.cursor = p.cursor.saturating_sub(3);
+                } else {
+                    p.cursor = (p.cursor + 3).min(p.visible_len().saturating_sub(1));
+                }
+                return None;
+            }
+            MouseEventKind::Down(MouseButton::Left) => {
+                // 하단 기능키 힌트 바 클릭
+                if row == hint_row {
+                    let profile = format!("[{}]", self.keymap.name);
+                    let pw = text::display_width(&profile);
+                    let total = if w >= 80 + pw { w - pw } else { w };
+                    if col < total {
+                        let mut x = 0;
+                        for i in 0..10 {
+                            let width = total / 10 + usize::from(i < total % 10);
+                            if col < x + width {
+                                let action = self.keymap.hint_action(i)?;
+                                return self.act(action);
+                            }
+                            x += width;
+                        }
+                    }
+                    return None;
+                }
+                if self.view == ViewMode::Output {
+                    return None;
+                }
+                // 패널 전환 및 항목 선택/더블클릭 진입
+                if row < self.rows + 3 {
+                    self.active = panel_idx;
+                    if row >= 2 && row < 2 + self.rows {
+                        let target = self.panels[panel_idx].scroll + (row - 2);
+                        if target < self.panels[panel_idx].visible_len() {
+                            self.panels[panel_idx].cursor = target;
+                            let is_double = self.last_click.is_some_and(|(p, i, at)| {
+                                p == panel_idx
+                                    && i == target
+                                    && self.now.saturating_sub(at) <= Duration::from_millis(400)
+                            });
+                            if is_double {
+                                self.last_click = None;
+                                return self.act(Enter);
+                            }
+                            self.last_click = Some((panel_idx, target, self.now));
+                        }
+                    }
+                }
+            }
+            MouseEventKind::Down(MouseButton::Right) => {
+                if self.view == ViewMode::Output {
+                    return None;
+                }
+                if row >= 2 && row < 2 + self.rows {
+                    let target = self.panels[panel_idx].scroll + (row - 2);
+                    if target < self.panels[panel_idx].visible_len() {
+                        self.active = panel_idx;
+                        self.panels[panel_idx].cursor = target;
+                        self.panels[panel_idx].mark(ToggleMark);
+                    }
+                }
+            }
+            _ => (),
+        }
+        None
+    }
 }
 /// 입력과 워커 결과를 상태 변화 및 실행할 효과로 변환한다.
 pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
@@ -941,8 +1058,12 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 effects.extend(s.key(chord))
             }
         }
+        AppEvent::Input(Event::Mouse(m)) => effects.extend(s.mouse(m)),
         AppEvent::Input(Event::Resize(w, h)) => {
             s.width = usize::from(w).max(1);
+            if let Some(v) = &mut s.viewer {
+                v.resize(s.width)
+            }
             s.rows = usize::from(h.saturating_sub(6)).max(1);
             if !s.output.follow && s.view == ViewMode::Output && w >= 60 && h >= 12 {
                 let end = s.output.visual_len(s.width).saturating_sub(s.rows + 2);
@@ -1130,7 +1251,7 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
         AppEvent::Find { id, event } => s.find_event(id, event),
         AppEvent::AskPass(req) => s.ask_event(req),
         AppEvent::UpdateAvailable(tag) => {
-            if s.dialog.is_none() && s.job.is_none() && s.edit.is_none() {
+            if s.viewer.is_none() && s.dialog.is_none() && s.job.is_none() && s.edit.is_none() {
                 s.dialog = Some(Dialog::Confirm {
                     lines: vec![crate::localized!(
                         format,
@@ -1145,6 +1266,9 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
         }
         AppEvent::Tick => {
             s.error_log.maintain();
+            if let Some(v) = &mut s.viewer {
+                s.dirty |= v.tick(s.width, s.rows + 6)
+            }
             s.show_ask();
             effects.extend(s.find_tick());
             if s.keymap.expire(s.now) {

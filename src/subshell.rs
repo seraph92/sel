@@ -463,7 +463,12 @@ impl ScreenGuard {
             crossterm::event::read()?;
         }
         let guard = Self { restored: false };
-        execute!(io::stdout(), LeaveAlternateScreen, Show)?;
+        execute!(
+            io::stdout(),
+            crossterm::event::DisableMouseCapture,
+            LeaveAlternateScreen,
+            Show
+        )?;
         Ok(guard)
     }
     fn restore(&mut self) -> io::Result<()> {
@@ -475,6 +480,7 @@ impl ScreenGuard {
             io::stdout(),
             Print(RESET_MODES),
             EnterAlternateScreen,
+            crossterm::event::EnableMouseCapture,
             Clear(ClearType::All)
         )
     }

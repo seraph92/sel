@@ -100,7 +100,7 @@ fn parse() -> Result<Option<Options>> {
 struct Restore;
 fn restore() {
     let _ = disable_raw_mode();
-    let _ = execute!(stdout(), LeaveAlternateScreen, Show);
+    let _ = execute!(stdout(), DisableMouseCapture, LeaveAlternateScreen, Show);
 }
 impl Drop for Restore {
     fn drop(&mut self) {
@@ -239,6 +239,7 @@ fn run() -> Result<Vec<String>> {
         return Ok(vec![]);
     }
     let cwd_file = sel::cwd_file::target(opts.cwd_file, std::env::var_os("SEL_CWD_FILE"));
+    execute!(stdout(), EnableMouseCapture)?;
     let cwd = std::env::current_dir()?;
     let mut paths = opts.paths.into_iter();
     let left = paths.next().unwrap_or_else(|| cwd.clone());
@@ -294,7 +295,7 @@ fn run() -> Result<Vec<String>> {
     let start = Instant::now();
     let mut subshell = sel::subshell::Subshell::new();
     let mut last_peek = Instant::now();
-    let mut was_output = state.view == ViewMode::Output;
+    let mut last_screen = (state.view == ViewMode::Output, state.viewer.is_some());
     loop {
         for effect in std::mem::take(&mut effects) {
             match effect {
@@ -474,7 +475,12 @@ fn run() -> Result<Vec<String>> {
                             let mut buf = String::new();
                             let _ = std::io::stdin().read_line(&mut buf);
                             enable_raw_mode()?;
-                            execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All))?;
+                            execute!(
+                                stdout(),
+                                EnterAlternateScreen,
+                                EnableMouseCapture,
+                                Clear(ClearType::All)
+                            )?;
                             terminal = screen()?;
                             let size = terminal.size()?;
                             effects.extend(update(
@@ -502,7 +508,12 @@ fn run() -> Result<Vec<String>> {
                             let mut buf = String::new();
                             let _ = std::io::stdin().read_line(&mut buf);
                             enable_raw_mode()?;
-                            execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All))?;
+                            execute!(
+                                stdout(),
+                                EnterAlternateScreen,
+                                EnableMouseCapture,
+                                Clear(ClearType::All)
+                            )?;
                             terminal = screen()?;
                             let size = terminal.size()?;
                             effects.extend(update(
@@ -538,6 +549,7 @@ fn run() -> Result<Vec<String>> {
                     }
                     return Ok(warnings);
                 }
+                Effect::OpenPager(path) if state.config.viewer.internal => state.open_viewer(&path),
                 interactive_effect => {
                     // 외부 프로그램은 로컬 디렉터리에서만 실행한다.
                     let active = &state.panels[state.active];
@@ -601,10 +613,13 @@ fn run() -> Result<Vec<String>> {
             }
         }
         if state.dirty {
-            let is_output = state.view == ViewMode::Output;
-            if is_output != was_output {
-                terminal.clear()?;
-                was_output = is_output;
+            let screen_id = (state.view == ViewMode::Output, state.viewer.is_some());
+            if screen_id != last_screen {
+                // Terminal::clear는 커서 위치 응답을 기다린다. 전체 화면 전환에는
+                // 실제 화면과 이전 프레임을 비우는 것만으로 충분하다.
+                execute!(stdout(), Clear(ClearType::All))?;
+                terminal.swap_buffers();
+                last_screen = screen_id;
             }
             terminal.draw(|f| ui::draw(f, &state))?;
             state.dirty = false
