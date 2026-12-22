@@ -19,7 +19,7 @@ pub struct ConnectMenu {
     /// 사용자가 ↑↓/Tab으로 목록을 직접 골랐는가(입력값보다 목록을 우선한다).
     pub picked: bool,
 }
-fn format_target(t: &Target) -> String {
+pub(super) fn format_target(t: &Target) -> String {
     format!(
         "{}{}",
         t.display(),
@@ -147,11 +147,7 @@ impl AppState {
         }
         self.recent_hosts_path = path;
     }
-    fn record_recent_host(&mut self, target: &Target) {
-        let entry = format_target(target);
-        self.recent_hosts.retain(|h| h != &entry);
-        self.recent_hosts.insert(0, entry);
-        self.recent_hosts.truncate(MAX_RECENT_HOSTS);
+    fn write_recent_hosts(&self) {
         if let Some(path) = &self.recent_hosts_path {
             if let Some(dir) = path.parent()
                 && !dir.exists()
@@ -167,9 +163,31 @@ impl AppState {
                 .mode(0o600)
                 .open(path)
             {
-                let _ = f.write_all(self.recent_hosts.join("\n").as_bytes());
-                let _ = f.write_all(b"\n");
+                let content = if self.recent_hosts.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}\n", self.recent_hosts.join("\n"))
+                };
+                let _ = f.write_all(content.as_bytes());
             }
+        }
+    }
+    pub(super) fn record_recent_host_str(&mut self, entry: String) {
+        self.recent_hosts.retain(|h| h != &entry);
+        self.recent_hosts.insert(0, entry);
+        self.recent_hosts.truncate(MAX_RECENT_HOSTS);
+        self.write_recent_hosts();
+    }
+    fn remove_recent_host(&mut self, entry: &str) {
+        let before = self.recent_hosts.len();
+        self.recent_hosts.retain(|h| h != entry);
+        if self.recent_hosts.len() != before {
+            self.write_recent_hosts();
+            self.message(crate::localized!(
+                format,
+                "최근 접속에서 삭제했습니다: {entry}",
+                "Removed recent host: {entry}"
+            ));
         }
     }
     fn invalid_target(&mut self, error: &str) {
@@ -218,7 +236,6 @@ impl AppState {
             self.invalid_target(e);
             return None;
         }
-        self.record_recent_host(&spec.target);
         let index = self.active;
         Some(self.panels[index].connect(index, spec))
     }
@@ -255,6 +272,15 @@ impl AppState {
             Key::Down | Key::Tab => {
                 menu.selected = (menu.selected + 1).min(last);
                 menu.picked = true
+            }
+            Key::Delete if menu.picked || menu.query.text.is_empty() => {
+                if let Some(ConnectEntry::Recent(host)) = list.get(menu.selected).cloned() {
+                    self.remove_recent_host(&host);
+                    let new_len = self.connect_entries(&q).len();
+                    if let Some(Dialog::Connect(menu)) = &mut self.dialog {
+                        menu.selected = menu.selected.min(new_len.saturating_sub(1));
+                    }
+                }
             }
             Key::Enter => {
                 let input = Target::parse(menu.query.text.trim());

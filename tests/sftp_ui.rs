@@ -189,15 +189,47 @@ fn recent_hosts_persist_and_reconnect() {
     let mut s = state();
     s.set_recent_hosts_path(Some(recent_file.clone()));
 
+    // 접속 실패는 최근 목록에 기록되지 않는다.
+    press(&mut s, KeyCode::Char('c'), M::ALT);
+    type_text(&mut s, "bad@example.com:2222/nope");
+    let eff = key(&mut s, KeyCode::Enter);
+    let r#gen = match eff.as_slice() {
+        [Effect::Connect { r#gen, .. }] => *r#gen,
+        _ => panic!("Connect 효과가 아닙니다"),
+    };
+    update(
+        &mut s,
+        AppEvent::Opened {
+            panel: 0,
+            r#gen,
+            result: Err("connection refused".into()),
+            note: None,
+        },
+    );
+    assert!(s.recent_hosts.is_empty());
+
+    // 접속 성공 시에만 최근 목록에 기록된다.
     press(&mut s, KeyCode::Char('c'), M::ALT);
     type_text(&mut s, "dev@example.com:2222/srv");
     let eff = key(&mut s, KeyCode::Enter);
-    assert!(eff.iter().any(|e| matches!(e, Effect::Connect { .. })));
+    let r#gen = match eff.as_slice() {
+        [Effect::Connect { r#gen, .. }] => *r#gen,
+        _ => panic!("Connect 효과가 아닙니다"),
+    };
+    update(
+        &mut s,
+        AppEvent::Opened {
+            panel: 0,
+            r#gen,
+            result: Ok((sel::vfs::VfsRef::local(), PathBuf::from("/"))),
+            note: None,
+        },
+    );
     assert_eq!(s.recent_hosts, vec!["dev@example.com:2222/srv"]);
 
     // 새 세션에서 파일로부터 다시 읽히고 Alt+C 목록에 표시됨
     let mut s2 = state();
-    s2.set_recent_hosts_path(Some(recent_file));
+    s2.set_recent_hosts_path(Some(recent_file.clone()));
     assert_eq!(
         s2.connect_entries(""),
         vec![sel::app::ConnectEntry::Recent(
@@ -209,10 +241,16 @@ fn recent_hosts_persist_and_reconnect() {
     let eff = key(&mut s2, KeyCode::Enter);
     assert!(eff.iter().any(|e| matches!(e, Effect::Connect { .. })));
 
-    // Alt+B로 최근 접속 항목을 즐겨찾기에 바로 추가하고 설정 파일에 저장
+    // Delete로 최근 접속 항목 제거 및 파일 반영
+    press(&mut s2, KeyCode::Char('c'), M::ALT);
+    key(&mut s2, KeyCode::Delete);
+    assert!(s2.recent_hosts.is_empty());
+    assert_eq!(std::fs::read_to_string(&recent_file).unwrap(), "");
+
+    // Alt+B로 직접 입력한 대상을 즐겨찾기에 바로 추가하고 설정 파일에 저장
     let cfg = dir.path().join("config.toml");
     s2.config_path = Some(cfg.clone());
-    press(&mut s2, KeyCode::Char('c'), M::ALT);
+    type_text(&mut s2, "dev@example.com:2222/srv");
     press(&mut s2, KeyCode::Char('b'), M::ALT);
     assert_eq!(s2.config.bookmarks.len(), 1);
     assert_eq!(

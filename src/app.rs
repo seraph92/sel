@@ -61,6 +61,8 @@ pub struct PanelState {
     pub open_count: usize,
     /// 원격에 접속하는 동안 표시할 대상(`user@host`).
     pub connecting: Option<String>,
+    /// 접속 성공 시 최근 목록에 기록할 대상 문자열(경로 포함).
+    pub connecting_target: Option<String>,
 }
 /// 서브셸에서 실행 중인 작업이 있을 때 종료 확인에 덧붙이는 문구.
 pub const PEEK_NO_SHELL: &str = "서브셸이 실행 중이 아닙니다. Ctrl+]로 시작하세요";
@@ -227,6 +229,7 @@ impl PanelState {
         self.open_count = 0;
         self.open_cancel = Some(Cancel::new());
         self.connecting = Some(spec.target.display());
+        self.connecting_target = Some(connect::format_target(&spec.target));
         Effect::Connect {
             panel,
             spec,
@@ -236,6 +239,7 @@ impl PanelState {
     /// 진행 중인 압축 열기·접속을 취소한다. 취소할 것이 있었으면 참.
     pub fn cancel_open(&mut self) -> bool {
         self.connecting = None;
+        self.connecting_target = None;
         match self.open_cancel.take() {
             Some(c) => {
                 c.cancel();
@@ -1221,6 +1225,7 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
             if p.load_gen == r#gen && p.open_cancel.is_some() {
                 p.open_cancel = None;
                 let connecting = p.connecting.take();
+                let recent_target = p.connecting_target.take();
                 s.dirty = true;
                 match result {
                     Ok((vfs, path)) => {
@@ -1232,6 +1237,9 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
                                 let cwd = q.cwd.clone();
                                 effects.push(q.load(i, cwd))
                             }
+                        }
+                        if let Some(target) = recent_target {
+                            s.record_recent_host_str(target);
                         }
                     }
                     Err(message) => {
