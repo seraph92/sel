@@ -584,15 +584,18 @@ impl AppState {
         ))
     }
     fn act(&mut self, a: Action) -> Option<Effect> {
-        if self.view == ViewMode::Output
-            && self.cmdline.text.is_empty()
-            && matches!(
+        if self.view == ViewMode::Output && self.cmdline.text.is_empty() {
+            if a == Enter {
+                self.toggle_output();
+                return None;
+            }
+            if matches!(
                 a,
                 CursorHome | CursorEnd | CursorUp | CursorDown | PageUp | PageDown
-            )
-        {
-            self.scroll_output(a);
-            return None;
+            ) {
+                self.scroll_output(a);
+                return None;
+            }
         }
         if matches!(a, Edit | View) && self.busy() {
             return None;

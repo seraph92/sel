@@ -74,6 +74,14 @@ fn capture_and_toggle() {
     s.now = Duration::from_secs(1);
     update(&mut s, AppEvent::Tick);
     assert_eq!(s.view, ViewMode::Panels);
+    // 출력 화면에서 빈 명령줄 Enter는 숨은 패널 항목으로 진입하지 않고 패널 화면으로 복귀한다.
+    press(&mut s, KeyCode::Char('o'), M::CONTROL);
+    assert_eq!(s.view, ViewMode::Output);
+    let cwd_before = s.panels[s.active].cwd.clone();
+    let effects = press(&mut s, KeyCode::Enter, M::NONE);
+    assert_eq!(s.view, ViewMode::Panels);
+    assert_eq!(s.panels[s.active].cwd, cwd_before);
+    assert!(effects.iter().all(|e| matches!(e, Effect::LoadDir { .. })));
 }
 #[test]
 fn cancel_group() {
