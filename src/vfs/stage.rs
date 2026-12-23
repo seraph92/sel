@@ -1,7 +1,8 @@
 //! 압축·원격 파일을 외부 뷰어에 넘기기 위한 임시 스테이징 디렉터리.
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     fs, io,
-    os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -13,7 +14,7 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 pub struct StageDir {
     path: PathBuf,
 }
-/// `$XDG_RUNTIME_DIR`(없으면 `$TMPDIR`, 그것도 없으면 `/tmp`).
+/// `$XDG_RUNTIME_DIR`, `$TMPDIR`, 운영체제 임시 폴더 순으로 선택한다.
 pub fn base_dir() -> PathBuf {
     [
         std::env::var_os("XDG_RUNTIME_DIR"),
@@ -23,7 +24,7 @@ pub fn base_dir() -> PathBuf {
     .flatten()
     .map(PathBuf::from)
     .find(|p| p.is_dir())
-    .unwrap_or_else(|| PathBuf::from("/tmp"))
+    .unwrap_or_else(std::env::temp_dir)
 }
 impl StageDir {
     pub fn create() -> io::Result<Self> {
@@ -34,7 +35,7 @@ impl StageDir {
         for _ in 0..100 {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = base.join(format!("sel-{pid}-{n}"));
-            match fs::DirBuilder::new().mode(0o700).create(&path) {
+            match crate::fs::platform::directory(0o700).create(&path) {
                 Ok(()) => return Ok(Self { path }),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e),
@@ -67,12 +68,18 @@ impl Drop for StageDir {
         let _ = fs::remove_dir_all(&self.path);
     }
 }
+#[cfg(windows)]
+pub fn cleanup_stale(_: &Path) -> usize {
+    0
+}
+#[cfg(unix)]
 fn alive(pid: u32) -> bool {
     // /proc이 없는 환경에서는 판단할 수 없으므로 살아 있는 것으로 보고 건드리지 않는다.
     !Path::new("/proc/self").exists() || Path::new("/proc").join(pid.to_string()).exists()
 }
 /// 시작할 때 한 번 호출한다. 내 소유이면서 PID가 죽은 `sel-*` 디렉터리만 지운다.
 /// 지운 개수를 돌려준다.
+#[cfg(unix)]
 pub fn cleanup_stale(base: &Path) -> usize {
     let Ok(me) = fs::metadata("/proc/self").map(|m| m.uid()).or_else(|_| {
         fs::metadata(base).map(|m| m.uid()) // /proc이 없으면 아래 alive()가 항상 true다

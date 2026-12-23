@@ -10,6 +10,15 @@ pub struct RunningCmd {
     pub id: u64,
     pub quitting: bool,
 }
+#[cfg(windows)]
+fn shell_quote(s: &str) -> String {
+    if s.contains([' ', '&', '|', '(', ')', '^', '<', '>']) {
+        format!("\"{s}\"")
+    } else {
+        s.to_owned()
+    }
+}
+#[cfg(unix)]
 fn shell_quote(s: &str) -> String {
     let safe = !s.is_empty()
         && s.chars().all(|c| {
@@ -55,6 +64,20 @@ impl AppState {
                 .collect()
         };
         if names.is_empty() {
+            return;
+        }
+        #[cfg(windows)]
+        if names
+            .iter()
+            .any(|n| n.contains(['%', '"']) || n.chars().any(char::is_control))
+        {
+            self.message(
+                crate::i18n::pick(
+                    "cmd.exe가 다르게 해석할 수 있는 이름은 삽입할 수 없습니다",
+                    "Cannot insert names that cmd.exe may reinterpret",
+                )
+                .into(),
+            );
             return;
         }
         let quoted: Vec<String> = names.iter().map(|n| shell_quote(n)).collect();
@@ -176,7 +199,18 @@ impl AppState {
                     vfs: p.vfs.clone(),
                     path: p.vfs.home(),
                 }),
-                s if s.starts_with("~/") => {
+                #[cfg(windows)]
+                s if local
+                    && s.len() == 2
+                    && s.ends_with(':')
+                    && s.as_bytes()[0].is_ascii_alphabetic() =>
+                {
+                    Some(Location {
+                        vfs: p.vfs.clone(),
+                        path: format!("{s}\\").into(),
+                    })
+                }
+                s if s.starts_with("~/") || cfg!(windows) && s.starts_with("~\\") => {
                     let home = if local {
                         self.home.clone()
                     } else {

@@ -124,7 +124,9 @@ fn item_of<R: Read>(entry: &mut tar::Entry<R>, ordinal: u32, enc: NameEncoding) 
     let (name, converted) = decode_entry_name(&raw, false, enc);
     let rel = match normalize_name(&name, false) {
         Ok(p) => p,
-        Err(Unsafe::Nul | Unsafe::Absolute | Unsafe::ParentDir) => return Item::Hidden,
+        Err(Unsafe::Nul | Unsafe::Absolute | Unsafe::ParentDir | Unsafe::InvalidComponent) => {
+            return Item::Hidden;
+        }
     };
     let kind = kind_of(t);
     let mut e = ArcEntry::new(rel, kind);

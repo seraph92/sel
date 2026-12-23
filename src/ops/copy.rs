@@ -344,7 +344,7 @@ impl Worker {
                 approved.verify(&dstv, &dst)?;
                 match r.rename(path, &dst) {
                     Ok(()) => Ok(true),
-                    Err(e) if e.raw_os_error() == Some(libc::EXDEV) => Ok(false),
+                    Err(e) if e.kind() == io::ErrorKind::CrossesDevices => Ok(false),
                     Err(e) => Err(e),
                 }
             })? {

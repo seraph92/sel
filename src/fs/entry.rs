@@ -20,6 +20,10 @@ pub struct Entry {
     pub target: Option<String>,
 }
 impl Entry {
+    pub const HIDDEN: u32 = 1 << 25;
+    pub fn hidden(&self) -> bool {
+        self.mode & Self::HIDDEN != 0 || self.name.as_encoded_bytes().starts_with(b".")
+    }
     /// 소유자를 알 수 없는 VFS(압축·원격)가 uid/gid에 채우는 값.
     pub const UNKNOWN_ID: u32 = u32::MAX;
     /// `mode`의 상위 비트에 싣는 표시: 암호화·미지원 방식이라 읽을 수 없는 압축 항목.

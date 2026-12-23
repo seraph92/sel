@@ -1,19 +1,25 @@
 use super::{FindEvent, Worker};
 use crate::text;
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::{
     fs::File,
     io::{self, BufRead, BufReader, Read},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
 };
 
 impl Worker {
     pub(super) fn content(&mut self, rel: &Path) -> io::Result<()> {
         // 열기 전 링크로 바뀌거나 FIFO로 교체되어도 따라가거나 대기하지 않는다.
-        let file = File::options()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(self.spec.root.join(rel))?;
+        let mut opts = File::options();
+        #[cfg(unix)]
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::custom_flags(
+            &mut opts,
+            crate::fs::platform::OPEN_REPARSE_POINT,
+        );
+        let file = opts.read(true).open(self.spec.root.join(rel))?;
         let meta = file.metadata()?;
         if !meta.is_file() || meta.len() > self.spec.content_max_bytes {
             return Ok(());

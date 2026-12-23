@@ -1,6 +1,6 @@
 //! 한 개의 SFTP 채널(보통 ssh 자식 프로세스 하나). 읽기 스레드 하나가 응답을 요청 ID별 채널로 나눠 준다.
 use super::{
-    askpass::{Bridge, Interactive},
+    askpass::Interactive,
     target::{INVALID_TARGET, Target},
     wire::{self, Packet, Reply, status, ty},
 };
@@ -9,7 +9,6 @@ use std::{
     collections::HashMap,
     ffi::OsString,
     io::{self, Read, Write},
-    os::unix::{ffi::OsStrExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -498,8 +497,14 @@ pub fn connect_with(
     target
         .validate()
         .map_err(|_| crate::i18n::message(INVALID_TARGET).to_owned())?;
+    #[cfg(windows)]
+    let _ = auth;
+    #[cfg(unix)]
+    use super::askpass::Bridge;
+    #[cfg(unix)]
     let auth = auth.filter(|_| cfg.interactive_auth);
     // 브리지는 이 함수가 끝날 때(성공·실패·취소) 소켓과 디렉터리를 지운다.
+    #[cfg(unix)]
     let bridge = match auth {
         Some(iv) => Some(Bridge::start(iv, cancel.clone()).map_err(|e| {
             crate::localized!(
@@ -512,18 +517,25 @@ pub fn connect_with(
         None => None,
     };
     let mut args_cfg = cfg.clone();
-    args_cfg.interactive_auth = bridge.is_some();
+    #[cfg(unix)]
+    let interactive = bridge.is_some();
+    #[cfg(windows)]
+    let interactive = false;
+    args_cfg.interactive_auth = interactive;
     let args: Vec<OsString> = target.ssh_args(&args_cfg, identity);
     let mut cmd = Command::new("ssh");
+    #[cfg(unix)]
     if let Some(b) = &bridge {
         cmd.envs(b.env());
     }
     cmd.args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // 앱의 프로세스 그룹과 분리해 터미널 시그널이 ssh로 가지 않게 한다.
-        .process_group(0);
+        .stderr(Stdio::piped());
+    // 앱의 프로세스 그룹과 분리해 터미널 시그널이 ssh로 가지 않게 한다.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+
     SSH_SPAWNS.fetch_add(1, Ordering::SeqCst);
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == io::ErrorKind::NotFound {
@@ -562,7 +574,7 @@ pub fn connect_with(
             done.store(true, Ordering::Release);
         });
     }
-    let handshake = if bridge.is_some() {
+    let handshake = if interactive {
         INTERACTIVE_HANDSHAKE
     } else {
         Duration::from_secs(cfg.connect_timeout_secs + 10)
@@ -589,16 +601,20 @@ pub fn connect_with(
             }
             let text = String::from_utf8_lossy(&tail.lock().unwrap_or_else(|e| e.into_inner()))
                 .into_owned();
-            Err(super::interpret_error_in(
-                &text,
-                target,
-                &e,
-                bridge.is_some(),
-            ))
+            Err(super::interpret_error_in(&text, target, &e, interactive))
         }
     }
 }
 
-pub fn path_bytes(p: &Path) -> &[u8] {
-    p.as_os_str().as_bytes()
+pub fn path_bytes(p: &Path) -> std::borrow::Cow<'_, [u8]> {
+    let raw = p.as_os_str().as_encoded_bytes();
+    #[cfg(windows)]
+    if raw.contains(&b'\\') {
+        return std::borrow::Cow::Owned(
+            raw.iter()
+                .map(|&b| if b == b'\\' { b'/' } else { b })
+                .collect(),
+        );
+    }
+    std::borrow::Cow::Borrowed(raw)
 }

@@ -25,7 +25,7 @@ impl PanelState {
         let mut total = 0;
         for (i, e) in self.source.iter().enumerate() {
             if e.name != ".." {
-                if !self.show_hidden && e.name.as_encoded_bytes().starts_with(b".") {
+                if !self.show_hidden && e.hidden() {
                     continue;
                 }
                 total += 1;

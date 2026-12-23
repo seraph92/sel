@@ -169,6 +169,21 @@ impl Worker {
                         continue;
                     }
                 };
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    let meta = match item.metadata() {
+                        Ok(m) => m,
+                        Err(e) => {
+                            self.error(dir.join(item.file_name()), e);
+                            continue;
+                        }
+                    };
+                    let attrs = meta.file_attributes();
+                    if attrs & 0x400 != 0 || !self.spec.include_hidden && attrs & 2 != 0 {
+                        continue;
+                    }
+                }
                 let name = item.file_name();
                 if !self.spec.include_hidden && name.as_encoded_bytes().starts_with(b".") {
                     continue;

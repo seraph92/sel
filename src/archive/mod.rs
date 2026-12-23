@@ -20,7 +20,6 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     io::{self, Read},
-    os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
     sync::{
         Arc, LazyLock,
@@ -260,7 +259,7 @@ pub fn open_in_with_tools(
     cancel: &Cancel,
     report: &(dyn Fn(usize) + Sync),
 ) -> io::Result<Arc<ArchiveVfs>> {
-    let path = path.canonicalize()?;
+    let path = crate::fs::platform::canonical(path)?;
     let meta = fs::metadata(&path)?;
     if !meta.is_file() {
         return Err(index::invalid_archive());
@@ -612,7 +611,7 @@ impl Vfs for ArchiveVfs {
     }
     fn readlink(&self, path: &Path) -> io::Result<PathBuf> {
         match &self.lookup(path)?.link {
-            Some(l) => Ok(PathBuf::from(std::ffi::OsString::from_vec(l.clone()))),
+            Some(l) => Ok(PathBuf::from(crate::fs::platform::os_str(l)?)),
             None => Err(io::Error::other(crate::i18n::pick(
                 "링크 대상을 알 수 없습니다",
                 "Unknown link target",

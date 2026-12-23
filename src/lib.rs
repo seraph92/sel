@@ -14,9 +14,11 @@ pub mod input;
 pub mod keycheck;
 pub mod keytest;
 pub mod ops;
+#[cfg(unix)]
 pub mod pty;
 pub mod search;
 pub mod sftp;
+#[cfg_attr(windows, path = "subshell_windows.rs")]
 pub mod subshell;
 pub mod text;
 pub mod ui;

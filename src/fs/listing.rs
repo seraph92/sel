@@ -4,9 +4,38 @@ use crate::{
     text::sanitize_display,
     vfs::{self, Cancel},
 };
-use std::{fs, io, os::unix::fs::MetadataExt, path::Path, sync::mpsc::Sender};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+use std::{fs, io, path::Path, sync::mpsc::Sender};
 pub(crate) fn build(path: &Path, name: std::ffi::OsString, m: &fs::Metadata) -> Entry {
-    let kind = if m.is_symlink() {
+    #[cfg(unix)]
+    let (mode, uid, gid, link) = (m.mode(), m.uid(), m.gid(), m.is_symlink());
+    #[cfg(windows)]
+    let (mode, uid, gid, link) = {
+        use std::os::windows::fs::MetadataExt;
+        let exec = m.is_dir()
+            || path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                matches!(
+                    e.to_ascii_lowercase().as_str(),
+                    "exe" | "com" | "cmd" | "bat"
+                )
+            });
+        let mode = 0o444
+            | if exec { 0o111 } else { 0 }
+            | if m.permissions().readonly() { 0 } else { 0o222 }
+            | if m.file_attributes() & 2 != 0 {
+                super::entry::Entry::HIDDEN
+            } else {
+                0
+            };
+        (
+            mode,
+            Entry::UNKNOWN_ID,
+            Entry::UNKNOWN_ID,
+            m.file_attributes() & 0x400 != 0,
+        )
+    };
+    let kind = if link {
         let dest = fs::metadata(path);
         EntryKind::Symlink {
             target_is_dir: dest.as_ref().is_ok_and(|d| d.is_dir()),
@@ -24,12 +53,12 @@ pub(crate) fn build(path: &Path, name: std::ffi::OsString, m: &fs::Metadata) -> 
         name,
         kind,
         size: m.len(),
-        mode: m.mode(),
-        is_exec: m.is_file() && m.mode() & 0o111 != 0,
+        mode,
+        is_exec: m.is_file() && mode & 0o111 != 0,
         modified: m.modified().ok(),
-        uid: m.uid(),
-        gid: m.gid(),
-        target: if m.is_symlink() {
+        uid,
+        gid,
+        target: if link {
             fs::read_link(path)
                 .ok()
                 .map(|p| sanitize_display(&p.to_string_lossy()))
@@ -57,7 +86,9 @@ pub(crate) fn read_entries(
         if !hidden && name.as_encoded_bytes().starts_with(b".") {
             continue;
         }
-        if let Ok(e) = entry(&item.path(), name) {
+        if let Ok(e) = entry(&item.path(), name)
+            && (hidden || !e.hidden())
+        {
             entries.push(e)
         }
     }
@@ -79,7 +110,7 @@ pub fn spawn(
 ) {
     std::thread::spawn(move || {
         let result = if resolve {
-            path.canonicalize().and_then(|canonical| {
+            super::platform::canonical(&path).and_then(|canonical| {
                 let entries = list(&canonical, sort, true)?;
                 let _ = tx.send(AppEvent::Resolved {
                     panel,

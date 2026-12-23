@@ -2,7 +2,7 @@
 
 [English](README.md) | **한국어**
 
-Linux와 macOS 터미널에서 키보드와 마우스로 두 디렉터리를 탐색하고 파일을 관리하는 Rust TUI 파일 관리자입니다.
+Linux, macOS, Windows x64 터미널에서 키보드와 마우스로 두 디렉터리를 탐색하고 파일을 관리하는 Rust TUI 파일 관리자입니다.
 로컬 디렉터리·압축 파일·원격 SFTP 서버를 나란히 탐색하고, ANSI 색 출력으로 셸 명령을 실행하며, `Ctrl+]`로 진짜 셸(서브셸)을 오갈 수 있습니다.
 
 ![sel 스크린샷](docs/assets/screenshot.png)
@@ -19,6 +19,12 @@ Linux와 macOS 터미널에서 키보드와 마우스로 두 디렉터리를 탐
 - **자체 업데이트 & 롤백**: `sel update` 명령과 시작 시 비동기 새 버전 확인 모달(SHA-256 검증 + `exec()` 즉시 재시작).
 
 ## 빠른 설치
+
+### Windows x64
+
+Windows용 ZIP을 풀고 Windows Terminal의 PowerShell에서 `.\sel.exe`를 실행합니다. [GitHub 릴리스](https://github.com/seraph92/sel/releases)의 Windows 배포 파일은 이름이 `x86_64-pc-windows-msvc.zip`으로 끝납니다. Windows에서 직접 빌드하거나 명령 셸과 SFTP의 차이를 확인하려면 [Windows 사용 안내](docs/windows.md)를 참고하세요.
+
+### Linux와 macOS
 
 Rust나 빌드 도구 없이 `curl` 한 줄로 최신 릴리즈를 설치합니다 (`Linux x86_64/aarch64`, `macOS arm64/x86_64`).
 

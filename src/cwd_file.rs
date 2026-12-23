@@ -2,7 +2,6 @@
 use std::{
     fs,
     io::{self, Write},
-    os::unix::{ffi::OsStrExt, fs::OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -22,12 +21,11 @@ pub fn write(file: &Path, cwd: &Path) -> io::Result<()> {
     let tmp = dir.join(format!(".{name}.sel-{}", std::process::id()));
     let _ = fs::remove_file(&tmp);
     let result = (|| {
-        let mut out = fs::OpenOptions::new()
+        let mut out = crate::fs::platform::private_file()
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(&tmp)?;
-        out.write_all(cwd.as_os_str().as_bytes())?;
+        out.write_all(cwd.as_os_str().as_encoded_bytes())?;
         out.sync_all()?;
         fs::rename(&tmp, file)
     })();

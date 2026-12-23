@@ -2,8 +2,8 @@
 
 **English** | [한국어](README.ko.md)
 
-A fast, keyboard- and mouse-friendly dual-pane TUI file manager for Linux and macOS terminals, written in Rust.
-Browse local directories, archives, and remote SFTP servers side by side, run shell commands with live ANSI output, and toggle into a persistent real subshell with `Ctrl+]`.
+A fast, keyboard- and mouse-friendly dual-pane TUI file manager for Linux, macOS, and Windows x64 terminals, written in Rust.
+Browse local directories, archives, and remote SFTP servers side by side, run shell commands with live ANSI output, and open a shell with `Ctrl+]` (persistent on Linux and macOS).
 
 ![sel screenshot](docs/assets/screenshot.png)
 
@@ -19,6 +19,19 @@ Browse local directories, archives, and remote SFTP servers side by side, run sh
 - **Self-update & rollback**: Built-in `sel update` command and non-blocking startup update check with SHA-256 verification and `exec()` restart.
 
 ## Quick Install
+
+### Windows x64
+
+Extract the Windows ZIP containing `sel.exe` and run it from Windows Terminal or PowerShell. Windows builds use the `x86_64-pc-windows-msvc.zip` suffix in [GitHub Releases](https://github.com/seraph92/sel/releases). To build locally with Rust and the MSVC toolchain, run `cargo build --locked --release` and use `.\target\release\sel.exe`.
+
+```powershell
+.\sel.exe
+.\sel.exe --theme nord "C:\Users" "$HOME"
+```
+
+Windows uses `cmd.exe` for commands and Notepad as the default editor. Type `D:` to switch drives. Use `exit` to return from the shell. Persistent PTY sessions and shell peek are Unix-only. Windows SFTP uses OpenSSH keys or an agent, without the in-app password prompt. See the [Windows guide in Korean](docs/windows.md).
+
+### Linux and macOS
 
 Install the latest prebuilt binary (Linux `x86_64`/`aarch64`, macOS `arm64`/`x86_64`) without Rust or build tools:
 

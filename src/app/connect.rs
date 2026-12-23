@@ -322,12 +322,11 @@ impl AppState {
                 let _ = std::fs::create_dir_all(dir);
             }
             use std::io::Write;
-            use std::os::unix::fs::OpenOptionsExt;
-            if let Ok(mut f) = std::fs::OpenOptions::new()
+
+            if let Ok(mut f) = crate::fs::platform::private_file()
                 .write(true)
                 .create(true)
                 .truncate(true)
-                .mode(0o600)
                 .open(path)
             {
                 let content = if self.recent_hosts.is_empty() {

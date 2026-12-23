@@ -10,11 +10,31 @@ use crate::{
     text,
 };
 use file::{Cache, Source};
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+trait WinRead {
+    fn read_exact_at(&self, buf: &mut [u8], pos: u64) -> io::Result<()>;
+}
+#[cfg(windows)]
+impl WinRead for File {
+    fn read_exact_at(&self, mut buf: &mut [u8], mut pos: u64) -> io::Result<()> {
+        use std::os::windows::fs::FileExt;
+        while !buf.is_empty() {
+            let count = self.seek_read(buf, pos)?;
+            if count == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            buf = &mut buf[count..];
+            pos += count as u64;
+        }
+        Ok(())
+    }
+}
 use std::{
     cell::RefCell,
     fs::File,
     io,
-    os::unix::fs::{FileExt, OpenOptionsExt},
     path::Path,
     sync::{
         Arc,
@@ -185,12 +205,10 @@ impl Drop for Viewer {
 }
 impl Viewer {
     pub fn open(path: &Path, options: Options) -> io::Result<Self> {
-        let file = Arc::new(
-            File::options()
-                .read(true)
-                .custom_flags(libc::O_NONBLOCK)
-                .open(path)?,
-        );
+        let mut opts = File::options();
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut opts, libc::O_NONBLOCK);
+        let file = Arc::new(opts.read(true).open(path)?);
         let meta = file.metadata()?;
         if !meta.is_file() {
             return Err(io::Error::other(pick(

@@ -89,7 +89,8 @@ impl Depth {
         if matches!(
             std::env::var("COLORTERM").as_deref(),
             Ok("truecolor" | "24bit")
-        ) {
+        ) || (cfg!(windows) && std::env::var_os("WT_SESSION").is_some())
+        {
             Self::True
         } else if std::env::var("TERM").is_ok_and(|t| t.contains("256")) {
             Self::Indexed256

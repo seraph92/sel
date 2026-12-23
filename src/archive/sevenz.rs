@@ -101,7 +101,9 @@ fn item_of(rec: &Record, ordinal: u32, enc: NameEncoding) -> Item {
     let (name, converted) = decode_entry_name(raw, false, enc);
     let rel = match normalize_name(&name, false) {
         Ok(p) => p,
-        Err(Unsafe::Nul | Unsafe::Absolute | Unsafe::ParentDir) => return Item::Hidden,
+        Err(Unsafe::Nul | Unsafe::Absolute | Unsafe::ParentDir | Unsafe::InvalidComponent) => {
+            return Item::Hidden;
+        }
     };
     let attr = rec.text("Attributes").unwrap_or("");
     let unix = unix_mode(attr);
@@ -284,9 +286,7 @@ pub fn open_entry(
         .map(tools::arg)
         .collect();
     args.push(tools::arg(path.as_os_str()));
-    args.push(tools::arg(
-        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(raw),
-    ));
+    args.push(tools::arg(crate::fs::platform::os_str(raw)?));
     let reader = ToolReader::spawn(Tool::SevenZip, &program, &args, cancel, false)?;
     Ok(Box::new(Verified::new(reader, e.size, None)))
 }

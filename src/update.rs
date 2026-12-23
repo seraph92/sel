@@ -3,7 +3,9 @@ use std::cmp::Ordering;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -168,6 +170,7 @@ pub fn parse_args(args: &[std::ffi::OsString]) -> Result<UpdateOptions> {
 /// 현재 또는 지정된 OS/아키텍처에 맞는 릴리즈 아카이브 파일 이름을 반환한다.
 pub fn asset_name_for(os: &str, arch: &str, version_tag: &str) -> Option<String> {
     let target = match (os, arch) {
+        ("windows", "x86_64" | "amd64") => "x86_64-pc-windows-msvc",
         ("linux", "x86_64" | "amd64") => "x86_64-unknown-linux-gnu",
         ("linux", "aarch64" | "arm64") => "aarch64-unknown-linux-gnu",
         ("macos" | "darwin", "aarch64" | "arm64") => "aarch64-apple-darwin",
@@ -178,7 +181,8 @@ pub fn asset_name_for(os: &str, arch: &str, version_tag: &str) -> Option<String>
         .strip_prefix('v')
         .or_else(|| version_tag.strip_prefix('V'))
         .unwrap_or(version_tag);
-    Some(format!("{BIN_NAME}-v{ver}-{target}.tar.gz"))
+    let ext = if os == "windows" { "zip" } else { "tar.gz" };
+    Some(format!("{BIN_NAME}-v{ver}-{target}.{ext}"))
 }
 
 pub fn current_asset_name(version_tag: &str) -> Result<String> {
@@ -491,10 +495,22 @@ pub fn fetch_releases() -> Result<Vec<ReleaseInfo>> {
 
 /// SHA-256 체크섬을 `sha256sum` 또는 `shasum -a 256`으로 계산한다.
 fn compute_sha256(file: &Path) -> Result<String> {
+    #[cfg(unix)]
     let path_str = file.to_str().context(crate::i18n::pick(
         "임시 경로가 유효한 UTF-8이 아닙니다",
         "Temporary path is not valid UTF-8",
     ))?;
+    #[cfg(windows)]
+    let output = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "(Get-FileHash -Algorithm SHA256 -LiteralPath $env:SEL_HASH_INPUT).Hash",
+        ])
+        .env("SEL_HASH_INPUT", file)
+        .output()?;
+    #[cfg(unix)]
     let output = if let Ok(out) = Command::new("sha256sum").arg(path_str).output()
         && out.status.success()
     {
@@ -536,6 +552,7 @@ pub fn parse_sha256_file(content: &str) -> Option<String> {
     }
 }
 
+#[cfg(unix)]
 fn dir_writable(dir: &Path) -> bool {
     let probe = dir.join(format!(".sel-write-probe-{}", std::process::id()));
     match fs::OpenOptions::new()
@@ -551,6 +568,7 @@ fn dir_writable(dir: &Path) -> bool {
     }
 }
 
+#[cfg(unix)]
 fn install_binary(src: &Path, dst: &Path) -> Result<()> {
     let parent = dst.parent().ok_or_else(|| {
         crate::localized!(
@@ -589,6 +607,35 @@ fn install_binary(src: &Path, dst: &Path) -> Result<()> {
         );
     }
     Ok(())
+}
+
+// Windows는 실행 중인 파일에 덮어쓸 수 없어 동일 폴더에서 이름을 바꾼다.
+#[cfg(windows)]
+fn install_binary(src: &Path, dst: &Path) -> Result<()> {
+    let pid = std::process::id();
+    let next = dst.with_extension(format!("exe.{pid}.new"));
+    let backup = dst.with_extension(format!("exe.{pid}.old"));
+    let mut input = fs::File::open(src)?;
+    let mut output = fs::File::create_new(&next)?;
+    let result = (|| -> std::io::Result<()> {
+        std::io::copy(&mut input, &mut output)?;
+        output.sync_all()?;
+        drop(output);
+        if backup.exists() {
+            return Err(std::io::ErrorKind::AlreadyExists.into());
+        }
+        fs::rename(dst, &backup)?;
+        if let Err(e) = fs::rename(&next, dst) {
+            fs::rename(&backup, dst)?;
+            return Err(e);
+        }
+        let _ = fs::remove_file(backup);
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&next);
+    }
+    Ok(result?)
 }
 
 /// 지정된 태그의 릴리즈를 다운로드·검증하고 현재 실행 파일(`current_exe`)을 교체한다.
@@ -631,37 +678,51 @@ pub fn download_and_install(tag: &str) -> Result<PathBuf> {
     }
     crate::localized!(eprintln, "SHA-256 검증 통과.", "SHA-256 verified.");
 
-    let extract_dir = tmp_dir.join("extract");
-    fs::create_dir_all(&extract_dir)?;
-    let status = Command::new("tar")
-        .args(["-xzf"])
-        .arg(&archive_path)
-        .arg("-C")
-        .arg(&extract_dir)
-        .status()
-        .context(crate::i18n::pick(
-            "tar 압축 해제에 실패했습니다",
-            "Cannot extract tar archive",
-        ))?;
-    if !status.success() {
-        crate::localized!(
-            bail,
-            "아카이브 압축 해제에 실패했습니다",
-            "Cannot extract archive"
-        );
-    }
+    #[cfg(windows)]
+    let extracted_bin = {
+        let mut zip = zip::ZipArchive::new(fs::File::open(&archive_path)?)?;
+        let mut entry = zip.by_name("sel.exe")?;
+        let path = tmp_dir.join("sel.exe");
+        let mut file = fs::File::create_new(&path)?;
+        std::io::copy(&mut entry, &mut file)?;
+        file.sync_all()?;
+        path
+    };
+    #[cfg(unix)]
+    let extracted_bin = {
+        let extract_dir = tmp_dir.join("extract");
+        fs::create_dir_all(&extract_dir)?;
+        let status = Command::new("tar")
+            .args(["-xzf"])
+            .arg(&archive_path)
+            .arg("-C")
+            .arg(&extract_dir)
+            .status()
+            .context(crate::i18n::pick(
+                "tar 압축 해제에 실패했습니다",
+                "Cannot extract tar archive",
+            ))?;
+        if !status.success() {
+            crate::localized!(
+                bail,
+                "아카이브 압축 해제에 실패했습니다",
+                "Cannot extract archive"
+            );
+        }
 
-    let extracted_bin = find_binary(&extract_dir, BIN_NAME).ok_or_else(|| {
-        crate::localized!(
-            anyhow::anyhow,
-            "아카이브 안에서 '{BIN_NAME}' 바이너리를 찾지 못했습니다",
-            "Binary '{BIN_NAME}' not found in archive"
-        )
-    })?;
-    let mut perms = fs::metadata(&extracted_bin)?.permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&extracted_bin, perms)?;
+        let extracted_bin = find_binary(&extract_dir, BIN_NAME).ok_or_else(|| {
+            crate::localized!(
+                anyhow::anyhow,
+                "아카이브 안에서 '{BIN_NAME}' 바이너리를 찾지 못했습니다",
+                "Binary '{BIN_NAME}' not found in archive"
+            )
+        })?;
+        let mut perms = fs::metadata(&extracted_bin)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&extracted_bin, perms)?;
 
+        extracted_bin
+    };
     let exe = std::env::current_exe().context(crate::i18n::pick(
         "현재 실행 파일 경로를 알 수 없습니다",
         "Cannot determine executable path",
@@ -671,6 +732,7 @@ pub fn download_and_install(tag: &str) -> Result<PathBuf> {
     Ok(exe)
 }
 
+#[cfg(unix)]
 fn find_binary(dir: &Path, name: &str) -> Option<PathBuf> {
     let direct = dir.join(name);
     if direct.is_file() {
@@ -807,5 +869,13 @@ pub fn exec_restart(exe: &Path, args: &[std::ffi::OsString]) -> std::io::Error {
     let mut cmd = Command::new(exe);
     cmd.args(args.iter().map(OsStr::new));
     let _ = std::io::stdout().flush();
-    cmd.exec()
+    #[cfg(unix)]
+    {
+        cmd.exec()
+    }
+    #[cfg(windows)]
+    match cmd.spawn() {
+        Ok(_) => std::process::exit(0),
+        Err(e) => e,
+    }
 }

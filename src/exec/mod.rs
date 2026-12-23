@@ -46,7 +46,14 @@ impl Classifier {
         let name = basename(words.next().unwrap_or_default());
         let interactive = if self.remove.contains(name) {
             false
-        } else if self.add.contains(name) || ALWAYS.contains(&name) {
+        } else if self.add.contains(name)
+            || ALWAYS.contains(&name)
+            || (cfg!(windows)
+                && matches!(
+                    name.to_ascii_lowercase().trim_end_matches(".exe"),
+                    "cmd" | "powershell" | "pwsh"
+                ))
+        {
             true
         } else if REPL.contains(&name) {
             words.next().is_none()
@@ -69,6 +76,31 @@ pub fn classify(line: &str) -> (&str, Mode) {
 }
 
 /// 셸 해석이 필요한 구문은 원문 그대로 셸에 맡긴다.
+#[cfg(windows)]
+pub fn builtin_cd(line: &str) -> Option<&str> {
+    let line = line.trim();
+    if line.len() == 2 && line.as_bytes()[0].is_ascii_alphabetic() && line.ends_with(':') {
+        return Some(line);
+    }
+    let mut words = line.splitn(2, char::is_whitespace);
+    if !words.next()?.eq_ignore_ascii_case("cd") {
+        return None;
+    }
+    let path = words.next().unwrap_or_default().trim();
+    let path = path
+        .strip_prefix("/d ")
+        .or_else(|| path.strip_prefix("/D "))
+        .unwrap_or(path)
+        .trim();
+    if path.contains(['|', '<', '>', '\r', '\n']) {
+        return None;
+    }
+    if let Some(q @ ('"' | '\'')) = path.chars().next() {
+        return path.strip_prefix(q)?.strip_suffix(q);
+    }
+    (!path.contains('&')).then_some(path)
+}
+#[cfg(unix)]
 pub fn builtin_cd(line: &str) -> Option<&str> {
     if line.contains([
         '&', '|', ';', '<', '>', '(', ')', '$', '\x60', '\\', '*', '\n', '\r',

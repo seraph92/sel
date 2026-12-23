@@ -1,5 +1,11 @@
 //! SFTP(ssh `-s sftp` 서브시스템) 클라이언트. 프로토콜은 `wire`, 연결은 `session`, VFS는 `vfs`에 있다.
+#[cfg(unix)]
 pub mod askpass;
+mod auth;
+#[cfg(windows)]
+pub mod askpass {
+    pub use super::auth::*;
+}
 pub mod session;
 pub mod target;
 pub mod vfs;
@@ -162,7 +168,7 @@ pub fn spawn_connect(
     cancel: Cancel,
 ) {
     // 대화형 인증이 켜진 접속만 질문을 앱 이벤트로 받는다.
-    let auth = cfg.interactive_auth.then(|| askpass::Interactive {
+    let auth = (cfg!(unix) && cfg.interactive_auth).then(|| askpass::Interactive {
         prompter: Arc::new({
             let tx = tx.clone();
             move |req| {
@@ -248,6 +254,14 @@ pub fn interpret_error_in(
             crate::i18n::pick(
                 "인증에 실패했습니다: 입력한 암호/응답이 올바르지 않습니다",
                 "Authentication failed. Incorrect password or response.",
+            )
+            .into(),
+        )
+    } else if cfg!(windows) && has("Permission denied") {
+        with_detail(
+            crate::i18n::pick(
+                "Windows에서는 OpenSSH 키 또는 ssh-agent로 인증합니다. 등록된 키를 확인하세요.",
+                "Windows requires an OpenSSH key or ssh-agent. Check the registered key.",
             )
             .into(),
         )

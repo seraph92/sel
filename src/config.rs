@@ -6,10 +6,11 @@ use crate::{
     text,
     ui::theme::Theme,
 };
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::{
     env, fs,
     io::{self, Write},
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 use toml::{Table, Value};
@@ -416,6 +417,7 @@ fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
             crate::error::describe(&e)
         )
     })?;
+    #[cfg(unix)]
     let mode = fs::metadata(&target)
         .map(|m| m.permissions().mode() & 0o7777)
         .unwrap_or(0o644);
@@ -423,6 +425,7 @@ fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
     let f = fs::File::create_new(&tmp).map_err(|e| crate::error::describe(&e))?;
     let write = || -> io::Result<()> {
         let mut f = f;
+        #[cfg(unix)]
         f.set_permissions(fs::Permissions::from_mode(mode))?;
         f.write_all(new.as_bytes())?;
         f.sync_all()?;
@@ -452,6 +455,7 @@ pub fn init(cli: Option<&Path>, env: &Env) -> io::Result<PathBuf> {
         fs::create_dir_all(parent)?
     }
     let mut file = fs::File::create_new(&path)?;
+    #[cfg(unix)]
     file.set_permissions(fs::Permissions::from_mode(0o644))?;
     file.write_all(include_bytes!("config.sample.toml"))?;
     Ok(path)

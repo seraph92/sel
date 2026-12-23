@@ -3,9 +3,11 @@ use crossterm::{cursor::Show, event::*, execute, terminal::*};
 use sel::config::{self, Settings};
 use sel::exec::{capture, interactive};
 use sel::{app::*, event::AppEvent, fs::listing, ui};
+#[cfg(unix)]
+use std::os::unix::process::ExitStatusExt;
+use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{io::stdout, panic, path::PathBuf};
-use std::{os::unix::process::ExitStatusExt, process::Command};
 #[derive(Default)]
 struct Options {
     config: Option<PathBuf>,
@@ -120,6 +122,7 @@ fn activate_cli_language(path: Option<&std::path::Path>) {
 fn main() -> std::process::ExitCode {
     // ssh가 SSH_ASKPASS로 실행한 경우(소켓·토큰 환경변수 + 인자 하나)에는 TUI·설정·히스토리 없이 응답만 전달한다.
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(unix)]
     if let Some(code) = sel::sftp::askpass::maybe_run(&args) {
         return std::process::ExitCode::from(code);
     }
@@ -586,6 +589,9 @@ fn run() -> Result<Vec<String>> {
                     let result = interactive::run(cmd, &dir, pause)
                         .map(|status| match status.code() {
                             Some(n) => sel::localized!(format, "종료 코드 {n}", "Exit code {n}"),
+                            #[cfg(windows)]
+                            None => sel::i18n::pick("명령 중단", "Command interrupted").to_owned(),
+                            #[cfg(unix)]
                             None => sel::localized!(
                                 format,
                                 "시그널 {}",

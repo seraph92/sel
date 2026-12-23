@@ -3,7 +3,6 @@ use crate::{error::describe, search::matcher::Matcher};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
@@ -58,14 +57,13 @@ fn ensure_dir(path: &Path) -> io::Result<()> {
     if let Some(parent) = dir.parent() {
         fs::create_dir_all(parent)?
     }
-    fs::DirBuilder::new().mode(0o700).create(dir)
+    crate::fs::platform::directory(0o700).create(dir)
 }
 fn append(path: &Path, line: &str) -> io::Result<()> {
     ensure_dir(path)?;
-    let mut file = fs::OpenOptions::new()
+    let mut file = crate::fs::platform::private_file()
         .append(true)
         .create(true)
-        .mode(0o600)
         .open(path)?;
     file.write_all(format!("{line}\n").as_bytes())
 }
@@ -75,10 +73,9 @@ fn rewrite(path: &Path, lines: &[String]) -> io::Result<()> {
     let tmp = path.with_file_name(format!("history.tmp.{}", std::process::id()));
     let _ = fs::remove_file(&tmp);
     let result = (|| {
-        let mut file = fs::OpenOptions::new()
+        let mut file = crate::fs::platform::private_file()
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(&tmp)?;
         let mut data = lines.join("\n");
         if !data.is_empty() {

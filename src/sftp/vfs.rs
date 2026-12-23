@@ -14,7 +14,6 @@ use std::{
     collections::VecDeque,
     ffi::OsString,
     io::{self, Read},
-    os::unix::ffi::OsStringExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, UNIX_EPOCH},
@@ -44,7 +43,15 @@ fn safe_name(name: Vec<u8>) -> Option<OsString> {
         || name.iter().any(|&b| b == b'/' || b == 0)
         || name == b"."
         || name == b"..";
-    (!bad).then(|| OsString::from_vec(name))
+    if bad {
+        return None;
+    }
+    let part = crate::fs::platform::os_str(&name).ok()?;
+    #[cfg(windows)]
+    if !crate::fs::platform::valid_component(part) {
+        return None;
+    }
+    Some(part.to_owned())
 }
 
 fn build_entry(name: OsString, a: &Attrs) -> Entry {
@@ -117,7 +124,7 @@ impl RemoteVfs {
     }
     fn path_call(&self, cancel: &Cancel, t: u8, path: &Path) -> io::Result<Reply> {
         self.session().call(cancel, t, |p| {
-            p.string(path_bytes(path));
+            p.string(&path_bytes(path));
         })
     }
     fn close_handle(&self, handle: Vec<u8>) {
@@ -136,10 +143,10 @@ impl RemoteVfs {
             let mut reqs: Vec<(Pending, Pending)> = vec![];
             for (path, _) in chunk.iter() {
                 let rl = self.session().start_req(ty::READLINK, |p| {
-                    p.string(path_bytes(path));
+                    p.string(&path_bytes(path));
                 })?;
                 let st = self.session().start_req(ty::STAT, |p| {
-                    p.string(path_bytes(path));
+                    p.string(&path_bytes(path));
                 })?;
                 reqs.push((rl, st));
             }
@@ -302,13 +309,13 @@ impl Vfs for RemoteVfs {
                 "Server returned an invalid path",
             )));
         }
-        Ok(PathBuf::from(OsString::from_vec(name)))
+        Ok(PathBuf::from(crate::fs::platform::os_str(&name)?))
     }
     fn open_read(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
         let cancel = Self::never();
         let session = self.session();
         let handle = expect_handle(session.call(&cancel, ty::OPEN, |p| {
-            p.string(path_bytes(path)).u32(wire::FXF_READ).u32(0);
+            p.string(&path_bytes(path)).u32(wire::FXF_READ).u32(0);
         })?)?;
         // 크기를 알면 그 이후 오프셋은 요청하지 않는다(알 수 없으면 EOF까지).
         let size = session
@@ -348,7 +355,7 @@ impl Vfs for RemoteVfs {
             (opts.mode & 0o777) | 0o200
         };
         let handle = expect_handle(session.call(&cancel, ty::OPEN, |p| {
-            p.string(path_bytes(&partial))
+            p.string(&path_bytes(&partial))
                 .u32(wire::FXF_WRITE | wire::FXF_CREAT | wire::FXF_TRUNC);
             wire::attrs_perm(p, perm);
         })?)?;
@@ -372,7 +379,7 @@ impl Vfs for RemoteVfs {
             mode & 0o777
         };
         expect_ok(self.session().call(&Self::never(), ty::MKDIR, |p| {
-            p.string(path_bytes(path));
+            p.string(&path_bytes(path));
             wire::attrs_perm(p, perm);
         })?)
     }
@@ -391,7 +398,7 @@ impl Vfs for RemoteVfs {
             return Ok(());
         }
         expect_ok(self.session().call(&Self::never(), ty::SETSTAT, |p| {
-            p.string(path_bytes(path));
+            p.string(&path_bytes(path));
             wire::attrs_perm(p, perm);
         })?)
     }
@@ -416,7 +423,7 @@ impl Vfs for RemoteVfs {
                 "Server returned an invalid path",
             )));
         }
-        Ok(PathBuf::from(OsString::from_vec(name)))
+        Ok(PathBuf::from(crate::fs::platform::os_str(&name)?))
     }
     fn home(&self) -> PathBuf {
         self.session().home()

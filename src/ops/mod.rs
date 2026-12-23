@@ -217,6 +217,10 @@ fn invalid(s: &str) -> io::Error {
     io::Error::other(s)
 }
 pub fn valid_name(name: &std::ffi::OsStr) -> bool {
+    #[cfg(windows)]
+    if !crate::fs::platform::valid_component(name) {
+        return false;
+    }
     !name.is_empty()
         && name != "."
         && name != ".."

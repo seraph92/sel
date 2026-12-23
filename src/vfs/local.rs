@@ -1,11 +1,9 @@
 //! 로컬 파일시스템 VFS. 목록·메타 조회는 `fs::listing`의 기존 경로를 그대로 쓴다.
 use super::*;
 use crate::fs::listing;
-use std::{
-    ffi::OsString,
-    fs,
-    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink},
-};
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::{ffi::OsString, fs};
 pub struct LocalVfs;
 /// 대상 이름 옆의 임시 파일 경로(`.이름.sel-part`).
 pub fn partial_path(dst: &Path) -> io::Result<PathBuf> {
@@ -39,6 +37,7 @@ impl Write for LocalWriter {
 }
 impl Writer for LocalWriter {
     fn prepare(&mut self) -> io::Result<()> {
+        #[cfg(unix)]
         if self.opts.mode & 0o7777 != 0 {
             self.file
                 .set_permissions(fs::Permissions::from_mode(self.opts.mode & 0o7777))?;
@@ -87,7 +86,7 @@ impl Vfs for LocalVfs {
         Ok(listing::build(path, name_of(path), &fs::metadata(path)?))
     }
     fn canonical(&self, path: &Path) -> io::Result<PathBuf> {
-        path.canonicalize()
+        crate::fs::platform::canonical(path)
     }
     fn open_read(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
         Ok(Box::new(fs::File::open(path)?))
@@ -104,9 +103,16 @@ impl Vfs for LocalVfs {
         }))
     }
     fn mkdir(&self, path: &Path, mode: u32) -> io::Result<()> {
-        fs::DirBuilder::new().mode(mode).create(path)
+        crate::fs::platform::directory(mode).create(path)
     }
     fn remove_file(&self, path: &Path) -> io::Result<()> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::FileTypeExt;
+            if path.symlink_metadata()?.file_type().is_symlink_dir() {
+                return fs::remove_dir(path);
+            }
+        }
         fs::remove_file(path)
     }
     fn remove_dir(&self, path: &Path) -> io::Result<()> {
@@ -119,17 +125,43 @@ impl Vfs for LocalVfs {
         fs::read_link(path)
     }
     fn symlink(&self, target: &Path, link: &Path) -> io::Result<()> {
-        symlink(target, link)
+        #[cfg(unix)]
+        {
+            symlink(target, link)
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::{symlink_dir, symlink_file};
+            if link
+                .parent()
+                .is_some_and(|parent| parent.join(target).is_dir())
+            {
+                symlink_dir(target, link)
+            } else {
+                symlink_file(target, link)
+            }
+        }
     }
     fn stat_id(&self, path: &Path) -> io::Result<(Entry, Option<FileId>)> {
         let m = fs::symlink_metadata(path)?;
         Ok((
             listing::build(path, name_of(path), &m),
+            #[cfg(unix)]
             Some((m.dev(), m.ino())),
+            #[cfg(windows)]
+            None,
         ))
     }
     fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
-        fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o7777))
+        #[cfg(unix)]
+        {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o7777))
+        }
+        #[cfg(windows)]
+        {
+            let _ = (path, mode);
+            Ok(())
+        }
     }
     fn home(&self) -> PathBuf {
         std::env::home_dir().unwrap_or_else(|| PathBuf::from("/"))

@@ -26,24 +26,24 @@ pub(super) fn rename_replace(
     if session.posix_rename {
         let reply = session.call(cancel, ty::EXTENDED, |p| {
             p.string(POSIX_RENAME)
-                .string(path_bytes(from))
-                .string(path_bytes(to));
+                .string(&path_bytes(from))
+                .string(&path_bytes(to));
         })?;
         return expect_ok(reply);
     }
     let exists = session
         .call(cancel, ty::LSTAT, |p| {
-            p.string(path_bytes(to));
+            p.string(&path_bytes(to));
         })
         .and_then(expect_attrs)
         .is_ok();
     if exists {
         expect_ok(session.call(cancel, ty::REMOVE, |p| {
-            p.string(path_bytes(to));
+            p.string(&path_bytes(to));
         })?)?;
     }
     expect_ok(session.call(cancel, ty::RENAME, |p| {
-        p.string(path_bytes(from)).string(path_bytes(to));
+        p.string(&path_bytes(from)).string(&path_bytes(to));
     })?)
 }
 
@@ -191,7 +191,7 @@ impl Writer for RemoteWriter {
         if perm != 0 || mtime.is_some() {
             let partial = self.partial.clone();
             let _ = self.session.call(&self.cancel, ty::SETSTAT, |p| {
-                p.string(path_bytes(&partial));
+                p.string(&path_bytes(&partial));
                 match (perm != 0, mtime) {
                     (true, Some(t)) => wire::attrs_perm_mtime(p, perm, t),
                     (true, None) => wire::attrs_perm(p, perm),
@@ -224,7 +224,7 @@ impl Drop for RemoteWriter {
         }
         let partial = self.partial.clone();
         let _ = self.session.start_req(ty::REMOVE, |p| {
-            p.string(path_bytes(&partial));
+            p.string(&path_bytes(&partial));
         });
     }
 }

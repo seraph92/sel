@@ -3,11 +3,12 @@
 //! 자식은 셸을 거치지 않고 개별 인자로 실행한다. 취소·종료·오류·`Drop`에서 반드시
 //! `kill`+`wait`로 정리하며, 표준 오류의 꼬리를 오류 메시지에 붙인다.
 use crate::vfs::Cancel;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::{
     collections::HashMap,
     ffi::{OsStr, OsString},
     io::{self, Read},
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Stdio},
     sync::{
@@ -90,6 +91,11 @@ impl Tools {
     }
 }
 
+#[cfg(windows)]
+fn executable(p: &Path) -> bool {
+    p.is_file()
+}
+#[cfg(unix)]
 fn executable(p: &Path) -> bool {
     p.metadata()
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -97,6 +103,14 @@ fn executable(p: &Path) -> bool {
 
 /// 경로 구분자가 있으면 그 경로를, 없으면 `PATH`를 찾는다.
 fn find(p: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    let exe = p.with_extension("exe");
+    #[cfg(windows)]
+    let p = if p.extension().is_none() {
+        exe.as_path()
+    } else {
+        p
+    };
     if p.components().count() > 1 || p.is_absolute() {
         return executable(p).then(|| p.to_owned());
     }

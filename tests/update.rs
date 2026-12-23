@@ -55,7 +55,10 @@ fn platform_asset_mapping() {
         asset_name_for("darwin", "x86_64", "v0.2.1").as_deref(),
         Some("sel-v0.2.1-x86_64-apple-darwin.tar.gz")
     );
-    assert!(asset_name_for("windows", "x86_64", "v0.2.1").is_none());
+    assert_eq!(
+        asset_name_for("windows", "x86_64", "v0.2.1").as_deref(),
+        Some("sel-v0.2.1-x86_64-pc-windows-msvc.zip")
+    );
     assert!(asset_name_for("linux", "riscv64", "v0.2.1").is_none());
 }
 

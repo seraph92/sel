@@ -16,6 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
@@ -35,7 +37,25 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Verify Windows build
+        if: runner.os == 'Windows'
+        run: |
+          cargo test --locked --target ${{ matrix.target }} --lib --test windows --test viewer --test theme_picker --test update
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = & "target/${{ matrix.target }}/release/sel.exe" --version
+          if ($version -ne "sel $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "Version mismatch" }
+
+      - name: Package Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $archive = "sel-${env:GITHUB_REF_NAME}-${{ matrix.target }}.zip"
+          Compress-Archive -LiteralPath "target/${{ matrix.target }}/release/sel.exe" -DestinationPath $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $archive" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+
       - name: Package archive and checksum
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
@@ -54,6 +74,8 @@ jobs:
           path: |
             sel-*.tar.gz
             sel-*.tar.gz.sha256
+            sel-*.zip
+            sel-*.zip.sha256
 
   release:
     needs: build
@@ -71,3 +93,5 @@ jobs:
           files: |
             dist/sel-*.tar.gz
             dist/sel-*.tar.gz.sha256
+            dist/sel-*.zip
+            dist/sel-*.zip.sha256

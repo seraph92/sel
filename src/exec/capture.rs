@@ -2,9 +2,8 @@ use crate::event::AppEvent;
 use std::{
     env,
     io::{self, Read},
-    os::unix::process::{CommandExt, ExitStatusExt},
     path::PathBuf,
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -20,6 +19,9 @@ impl Cancel {
         self.0.store(true, Ordering::Release)
     }
 }
+#[cfg(unix)]
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+#[cfg(unix)]
 fn signal(group: i32, sig: i32) -> bool {
     // 새 자식의 양수 PID만 음수로 바꾸어 해당 프로세스 그룹 전체에 전달한다.
     group > 1 && unsafe { libc::kill(-group, sig) } == 0
@@ -64,7 +66,13 @@ pub fn spawn_with(
     let colors = color_env(force_color, env::var_os("NO_COLOR").is_some());
     thread::spawn(move || {
         let (status, signal, background) = match run(id, line, cwd, size, &colors, &tx, cancel) {
-            Ok(done) => (done.status.code(), done.status.signal(), done.background),
+            Ok(done) => {
+                #[cfg(unix)]
+                let sig = done.status.signal();
+                #[cfg(windows)]
+                let sig = None;
+                (done.status.code(), sig, done.background)
+            }
             Err(e) => {
                 let _ = tx.send(AppEvent::CmdError {
                     id,
@@ -102,9 +110,10 @@ fn run(
     cancel: Cancel,
 ) -> io::Result<Finished> {
     let (mut pipe, out) = io::pipe()?;
-    let mut child = Command::new(env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into()))
-        .arg("-c")
-        .arg(line)
+    let mut cmd = super::interactive::shell(&line);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let mut child = cmd
         .current_dir(cwd)
         .env("COLUMNS", size.0.to_string())
         .env("LINES", size.1.to_string())
@@ -112,8 +121,9 @@ fn run(
         .stdin(Stdio::null())
         .stdout(out.try_clone()?)
         .stderr(out)
-        .process_group(0)
         .spawn()?;
+    drop(cmd);
+    #[cfg(unix)]
     let group = child.id() as i32;
     let send = tx.clone();
     let background = Arc::new(AtomicBool::new(false));
@@ -136,7 +146,9 @@ fn run(
             }
         }
     });
+    #[cfg(unix)]
     let mut next = Instant::now();
+    #[cfg(unix)]
     let mut signals = [libc::SIGINT, libc::SIGTERM, libc::SIGKILL]
         .into_iter()
         .peekable();
@@ -144,6 +156,14 @@ fn run(
     let mut exited_at = None;
     loop {
         let stopping = cancel.0.load(Ordering::Acquire);
+        #[cfg(windows)]
+        if stopping && status.is_none() && child.try_wait()?.is_none() {
+            let _ = std::process::Command::new("taskkill.exe")
+                .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                .output();
+            let _ = child.kill();
+        }
+        #[cfg(unix)]
         if stopping
             && Instant::now() >= next
             && let Some(sig) = signals.next()
@@ -155,8 +175,11 @@ fn run(
             status = child.try_wait()?
         }
         if let Some(exit) = status {
-            if reader.is_finished() && (!stopping || signals.peek().is_none() || !signal(group, 0))
-            {
+            #[cfg(unix)]
+            let stopped = !stopping || signals.peek().is_none() || !signal(group, 0);
+            #[cfg(windows)]
+            let stopped = true;
+            if reader.is_finished() && stopped {
                 reader.join().map_err(|_| {
                     io::Error::other(crate::i18n::pick("출력 수신 실패", "Cannot receive output"))
                 })??;
@@ -167,7 +190,7 @@ fn run(
             }
             // 취소 중에는 그룹 전체를 끝내야 하므로 백그라운드로 넘기지 않는다.
             let since = *exited_at.get_or_insert_with(Instant::now);
-            if !stopping && since.elapsed() >= GRACE {
+            if (!stopping || cfg!(windows)) && since.elapsed() >= GRACE {
                 background.store(true, Ordering::Release);
                 return Ok(Finished {
                     status: exit,

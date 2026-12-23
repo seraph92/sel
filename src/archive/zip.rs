@@ -72,7 +72,7 @@ pub fn build(
                 b.converted += u32::from(converted);
                 p
             }
-            Err(Unsafe::Nul | Unsafe::Absolute | Unsafe::ParentDir) => {
+            Err(Unsafe::Nul | Unsafe::Absolute | Unsafe::ParentDir | Unsafe::InvalidComponent) => {
                 b.hidden += 1;
                 continue;
             }

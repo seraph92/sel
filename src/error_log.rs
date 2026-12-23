@@ -1,9 +1,10 @@
 //! 현지 날짜별 오류 기록. 오늘을 포함해 7일만 보관한다.
 use chrono::{DateTime, Local, NaiveDate};
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -123,21 +124,25 @@ impl ErrorLog {
 }
 
 fn append(dir: &Path, day: NaiveDate, line: &str) -> io::Result<()> {
-    fs::DirBuilder::new()
+    crate::fs::platform::directory(0o700)
         .recursive(true)
-        .mode(0o700)
         .create(dir)?;
     if !dir.symlink_metadata()?.is_dir() {
         return Err(io::ErrorKind::NotADirectory.into());
     }
-    let mut file = fs::OpenOptions::new()
+    let mut opts = crate::fs::platform::private_file();
+    #[cfg(unix)]
+    opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    let mut file = opts
         .append(true)
         .create(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .open(dir.join(format!("error-{day}.log")))?;
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.nlink() != 1 || meta.mode() & 0o077 != 0 {
+    if !meta.is_file() {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    #[cfg(unix)]
+    if meta.nlink() != 1 || meta.mode() & 0o077 != 0 {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     file.write_all(line.as_bytes())
@@ -172,7 +177,7 @@ fn prune(dir: &Path, today: NaiveDate) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use chrono::TimeZone;

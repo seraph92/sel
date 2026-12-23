@@ -1,9 +1,12 @@
 //! 파일 전체 대신 블록별 첫 줄 위치와 현재 블록 하나만 메모리에 둔다.
 use super::Encoding;
+#[cfg(windows)]
+use crate::viewer::WinRead;
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 use std::{
     fs::File,
     io,
-    os::unix::fs::FileExt,
     sync::{
         Arc, RwLock,
         atomic::{AtomicBool, Ordering},

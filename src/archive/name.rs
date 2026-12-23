@@ -2,8 +2,6 @@
 use super::cp949;
 use std::{
     borrow::Cow,
-    ffi::OsStr,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
@@ -52,6 +50,8 @@ pub enum Unsafe {
     Absolute,
     /// `..` 성분 포함
     ParentDir,
+    /// 현재 플랫폼의 파일명으로 표현할 수 없는 성분
+    InvalidComponent,
 }
 
 /// 원시 이름을 루트 기준 상대 경로로 바꾼다.
@@ -86,7 +86,14 @@ pub fn normalize_name(raw: &[u8], zip: bool) -> Result<PathBuf, Unsafe> {
         match part {
             b"" | b"." => {}
             b".." => return Err(Unsafe::ParentDir),
-            p => out.push(OsStr::from_bytes(p)),
+            p => {
+                let part = crate::fs::platform::os_str(p).map_err(|_| Unsafe::InvalidComponent)?;
+                #[cfg(windows)]
+                if !crate::fs::platform::valid_component(part) {
+                    return Err(Unsafe::InvalidComponent);
+                }
+                out.push(part)
+            }
         }
     }
     Ok(out)
@@ -95,24 +102,26 @@ pub fn normalize_name(raw: &[u8], zip: bool) -> Result<PathBuf, Unsafe> {
 /// 패널이 쓰는 `/`로 시작하는 경로를 색인 키(루트 기준 상대 경로)로 바꾼다.
 /// `.`은 버리고 `..`은 논리적으로 한 단계 올라간다(루트 위로는 올라가지 않는다).
 pub fn key_of(path: &Path) -> PathBuf {
-    let mut parts: Vec<&OsStr> = vec![];
-    for part in path.as_os_str().as_bytes().split(|&b| b == b'/') {
+    use std::path::Component;
+    let mut key = PathBuf::new();
+    for part in path.components() {
         match part {
-            b"" | b"." => {}
-            b".." => {
-                parts.pop();
+            Component::Normal(p) => key.push(p),
+            Component::ParentDir => {
+                key.pop();
             }
-            p => parts.push(OsStr::from_bytes(p)),
+            _ => (),
         }
     }
-    parts.into_iter().collect()
+    key
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     fn n(s: &str, zip: bool) -> Result<String, Unsafe> {
-        normalize_name(s.as_bytes(), zip).map(|p| p.to_string_lossy().into_owned())
+        normalize_name(s.as_bytes(), zip)
+            .map(|p| p.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"))
     }
     #[test]
     fn accepts_plain_names() {
@@ -124,6 +133,7 @@ mod tests {
         );
         assert_eq!(n("", false).unwrap(), "");
         assert_eq!(n("./", false).unwrap(), "");
+        #[cfg(unix)]
         assert_eq!(n("a..b/..c/d..", false).unwrap(), "a..b/..c/d..");
     }
     #[test]
@@ -147,13 +157,15 @@ mod tests {
     fn backslash_only_in_zip() {
         assert_eq!(n("a\\..\\..\\x", true), Err(Unsafe::ParentDir));
         assert_eq!(n("a\\b", true).unwrap(), "a/b");
+        #[cfg(unix)]
         assert_eq!(n("a\\..\\x", false).unwrap(), "a\\..\\x");
         assert_eq!(n("\\abs", true), Err(Unsafe::Absolute));
     }
     #[test]
+    #[cfg(unix)]
     fn non_utf8_is_preserved() {
         let p = normalize_name(b"a/\xff\xfe.txt", false).unwrap();
-        assert_eq!(p.as_os_str().as_bytes(), b"a/\xff\xfe.txt");
+        assert_eq!(p.as_os_str().as_encoded_bytes(), b"a/\xff\xfe.txt");
     }
     #[test]
     fn key_of_is_lexical_and_bounded() {
