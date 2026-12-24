@@ -178,6 +178,8 @@ pub struct Session {
     child: Mutex<Option<Child>>,
     stderr: Arc<Mutex<Vec<u8>>>,
     pub cfg: RemoteConfig,
+    /// INIT/VERSION 핸드셰이크로 측정한 기준 왕복 지연(RTT).
+    pub rtt: Duration,
     home: OnceLock<PathBuf>,
     pub posix_rename: bool,
     closed: AtomicBool,
@@ -250,6 +252,25 @@ fn reader_loop(
     }
 }
 
+/// 기본 설정(32 KiB, 8)일 때 측정 RTT 기반으로 `(chunk_bytes, inflight)`를 자동 선택한다.
+pub fn auto_transfer_params(rtt: Duration, cfg: &RemoteConfig) -> (usize, usize) {
+    let is_default = cfg.read_chunk_kib == 32 && cfg.inflight == 8;
+    if !is_default {
+        return (
+            cfg.read_chunk_kib.clamp(4, 128) * 1024,
+            cfg.inflight.clamp(1, 32),
+        );
+    }
+    let inflight = if rtt < Duration::from_millis(5) {
+        16 // LAN / localhost → 2 MiB 창
+    } else if rtt < Duration::from_millis(40) {
+        32 // 근거리 WAN → 4 MiB 창
+    } else {
+        64 // 고지연 WAN → 8 MiB 창
+    };
+    (128 * 1024, inflight)
+}
+
 impl Session {
     /// 이미 열린 입출력 한 쌍으로 핸드셰이크(INIT/VERSION 3)를 마친 세션을 만든다.
     pub fn start(
@@ -276,12 +297,14 @@ impl Session {
             child: Mutex::new(child),
             stderr,
             cfg,
+            rtt: Duration::ZERO,
             home: OnceLock::new(),
             posix_rename: false,
             closed: AtomicBool::new(false),
             watched: AtomicBool::new(false),
             pid,
         });
+        let init_started = Instant::now();
         writer.write_all(&wire::init_packet())?;
         writer.flush()?;
         let deadline = Instant::now() + handshake;
@@ -299,6 +322,7 @@ impl Session {
                 }
             }
         };
+        let rtt = init_started.elapsed();
         if version != 3 {
             return Err(io::Error::other(crate::localized!(
                 format,
@@ -308,8 +332,14 @@ impl Session {
         }
         let mut session = Arc::into_inner(session).expect("아직 공유되지 않았다");
         *session.writer.get_mut().unwrap_or_else(|e| e.into_inner()) = writer;
+        session.rtt = rtt;
         session.posix_rename = exts.iter().any(|e| e == "posix-rename@openssh.com");
         Ok(Arc::new(session))
+    }
+    /// 측정된 RTT에 따라 전송 청크 크기(바이트)와 동시 요청 수(inflight)를 자동 조정한다.
+    /// 사용자가 `config.toml`에서 기본값(32 KiB, 8) 외의 값을 명시하면 그 값을 그대로 따른다.
+    pub fn transfer_params(&self) -> (usize, usize) {
+        auto_transfer_params(self.rtt, &self.cfg)
     }
     /// ssh 자식의 PID(시험·진단용).
     pub fn pid(&self) -> Option<u32> {
@@ -617,4 +647,35 @@ pub fn path_bytes(p: &Path) -> std::borrow::Cow<'_, [u8]> {
         );
     }
     std::borrow::Cow::Borrowed(raw)
+}
+
+#[cfg(test)]
+mod auto_tune_tests {
+    use super::*;
+
+    #[test]
+    fn tunes_window_from_rtt_and_respects_user_overrides() {
+        let def = RemoteConfig::default();
+        assert_eq!(
+            auto_transfer_params(Duration::from_millis(1), &def),
+            (128 * 1024, 16)
+        );
+        assert_eq!(
+            auto_transfer_params(Duration::from_millis(20), &def),
+            (128 * 1024, 32)
+        );
+        assert_eq!(
+            auto_transfer_params(Duration::from_millis(120), &def),
+            (128 * 1024, 64)
+        );
+        let custom = RemoteConfig {
+            read_chunk_kib: 64,
+            inflight: 4,
+            ..RemoteConfig::default()
+        };
+        assert_eq!(
+            auto_transfer_params(Duration::from_millis(200), &custom),
+            (64 * 1024, 4)
+        );
+    }
 }

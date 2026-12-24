@@ -325,10 +325,8 @@ impl Vfs for RemoteVfs {
             .ok()
             .and_then(|r| expect_attrs(r).ok())
             .and_then(|a| a.size);
-        let (chunk, inflight) = (
-            (session.cfg.read_chunk_kib.clamp(4, 128) * 1024) as u32,
-            session.cfg.inflight.clamp(1, 32),
-        );
+        let (chunk, inflight) = session.transfer_params();
+        let chunk = chunk as u32;
         Ok(Box::new(RemoteReader {
             session,
             handle,
@@ -359,8 +357,7 @@ impl Vfs for RemoteVfs {
                 .u32(wire::FXF_WRITE | wire::FXF_CREAT | wire::FXF_TRUNC);
             wire::attrs_perm(p, perm);
         })?)?;
-        let chunk = session.cfg.read_chunk_kib.clamp(4, 128) * 1024;
-        let inflight = session.cfg.inflight.clamp(1, 32);
+        let (chunk, inflight) = session.transfer_params();
         Ok(Box::new(RemoteWriter::new(
             session,
             handle,
