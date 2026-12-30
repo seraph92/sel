@@ -381,6 +381,38 @@ fn backspace_repeat_and_release() {
 }
 
 #[test]
+fn palette_hotkey_mode_runs_single_letter_command() {
+    // 26개 영문자 단축키가 중복 없이 모두 지정되어 있는지 확인한다.
+    for c in 'a'..='z' {
+        let matches: Vec<_> = Action::ALL
+            .iter()
+            .copied()
+            .filter(|a| a.palette_hotkey() == Some(c))
+            .collect();
+        assert_eq!(matches.len(), 1, "palette hotkey '{c}': {matches:?}");
+    }
+
+    let mut s = state("classic");
+    key(&mut s, KeyCode::F(9));
+    assert!(matches!(s.dialog, Some(Dialog::Palette(_))));
+
+    // m 입력 → hotkey_mode 진입 (26개 단축키 목록 표시)
+    type_text(&mut s, "m");
+    assert!(s.dialog.as_ref().unwrap().menu().hotkey_mode);
+    assert_eq!(s.dialog.as_ref().unwrap().actions().len(), 26);
+
+    // Esc → hotkey_mode 해제(팔레트는 유지)
+    key(&mut s, KeyCode::Esc);
+    assert!(matches!(s.dialog, Some(Dialog::Palette(_))));
+    assert!(!s.dialog.as_ref().unwrap().menu().hotkey_mode);
+
+    // m + l → 화면 배치 전환 즉시 실행 및 팔레트 닫힘
+    type_text(&mut s, "m");
+    type_text(&mut s, "l");
+    assert!(s.dialog.is_none());
+}
+
+#[test]
 fn palette_page_navigation() {
     let mut s = state("classic");
     update(&mut s, AppEvent::Input(Event::Resize(100, 24)));

@@ -400,6 +400,8 @@ pub struct Menu {
     pub scroll: usize,
     pub query: CmdLine,
     pub selected: usize,
+    /// 팔레트 `m` 접두 단축키 모드(`m` 다음 영문자 1자로 즉시 실행).
+    pub hotkey_mode: bool,
 }
 impl Dialog {
     pub fn menu(&self) -> &Menu {
@@ -449,6 +451,15 @@ impl Menu {
         )
     }
     pub fn actions(&self) -> Vec<Action> {
+        if self.hotkey_mode {
+            let mut list: Vec<Action> = Action::ALL
+                .iter()
+                .copied()
+                .filter(|a| a.palette_hotkey().is_some())
+                .collect();
+            list.sort_by_key(|a| a.palette_hotkey());
+            return list;
+        }
         let q = text::nfc(&self.query.text).to_lowercase();
         if matches!(
             q.as_str(),
@@ -1050,7 +1061,31 @@ impl AppState {
                 return None;
             }
             match k.key {
+                Key::Esc if !help && d.hotkey_mode => {
+                    d.hotkey_mode = false;
+                    d.scroll = 0;
+                    d.selected = 0;
+                }
+                Key::Backspace if !help && d.hotkey_mode => {
+                    d.hotkey_mode = false;
+                    d.scroll = 0;
+                    d.selected = 0;
+                }
                 Key::Esc => self.dialog = None,
+                Key::Char(c) if !help && d.hotkey_mode => {
+                    if let Some(action) = Action::from_palette_hotkey(c) {
+                        self.dialog = None;
+                        return self.act(action);
+                    }
+                    d.hotkey_mode = false;
+                    d.scroll = 0;
+                    d.selected = 0;
+                }
+                Key::Char('m') if !help && d.query.text.is_empty() => {
+                    d.hotkey_mode = true;
+                    d.scroll = 0;
+                    d.selected = 0;
+                }
                 Key::Enter => {
                     let dialog = self.dialog.take().unwrap();
                     let d = dialog.menu();

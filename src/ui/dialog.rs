@@ -335,12 +335,20 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
                 x,
                 at,
                 w,
-                &crate::localized!(
-                    format,
-                    " {title} [{}]  ↑↓ 선택  Enter 확인  Esc 닫기",
-                    " {title} [{}]  ↑↓ select  Enter OK  Esc close",
-                    map.name
-                ),
+                &if !help && d.hotkey_mode {
+                    crate::i18n::pick(
+                        " 팔레트 [m-]  영문자 1자 즉시 실행  Esc 취소",
+                        " Palette [m-]  Press a letter to run  Esc back",
+                    )
+                    .into()
+                } else {
+                    crate::localized!(
+                        format,
+                        " {title} [{}]  ↑↓ 선택  m+키 실행  Esc 닫기",
+                        " {title} [{}]  ↑↓ select  m+key run  Esc close",
+                        map.name
+                    )
+                },
                 state.theme.dialog_title,
             ),
             1 if help => put(
@@ -366,9 +374,14 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
             _ => {
                 let idx = first + usize::from(i - 2);
                 if let Some(a) = list.get(idx) {
+                    let badge = match a.palette_hotkey() {
+                        Some(k) if !help => format!("[{k}] "),
+                        _ if !help => "    ".into(),
+                        _ => " ".into(),
+                    };
                     let row = format!(
                         "{}{}{}",
-                        pad_end(&format!(" {a:?}"), 16),
+                        pad_end(&format!("{badge}{a:?}"), 19),
                         pad_end(
                             if d.theme_query() {
                                 crate::i18n::pick("설정 · 테마", "Settings · Theme")

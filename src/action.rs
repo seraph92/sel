@@ -112,4 +112,48 @@ impl Action {
     pub fn named(value: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|a| a.name() == value)
     }
+    /// 팔레트 빠른 실행(`m` + 영문자 1자) 단축키.
+    pub fn palette_hotkey(self) -> Option<char> {
+        use Action::*;
+        Some(match self {
+            Activity => 'a',
+            BulkRename => 'b',
+            CompareDirs => 'c',
+            DiskUsage => 'd',
+            ErrorSearch => 'e',
+            FileDiff => 'f',
+            GitStatus => 'g',
+            History => 'h',
+            InsertName => 'i',
+            GitDiff => 'j',
+            EditKeys => 'k',
+            CycleLayout => 'l',
+            Bookmarks => 'm',
+            NewTab => 'n',
+            OpenAsArchive => 'o',
+            GitPanel => 'p',
+            QuickView => 'q',
+            RecentFiles => 'r',
+            SizeUnit => 's',
+            Trash => 't',
+            RestoreTrash => 'u',
+            ViewLogs => 'v',
+            Checksum => 'w',
+            CreateZip => 'x',
+            CopyPath => 'y',
+            SwitchProfile => 'z',
+            _ => return None,
+        })
+    }
+    /// 팔레트 빠른 실행 단축키 문자(`a`..=`z`)로 액션을 찾는다.
+    pub fn from_palette_hotkey(c: char) -> Option<Self> {
+        let lower = c.to_ascii_lowercase();
+        if !lower.is_ascii_lowercase() {
+            return None;
+        }
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|a| a.palette_hotkey() == Some(lower))
+    }
 }
