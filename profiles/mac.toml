@@ -1,37 +1,70 @@
 name="mac"
 description="기능키 없는 맥"
+
 [keys]
-"alt+t"="transfers"
-"alt+k"="prev_tab"
-"alt+j"="next_tab"
-"alt+w"="close_tab"
-"alt+n"="new_tab"
-"alt+b"="bookmarks"
-"alt+right"="dir_forward"
+# 탐색 · 탭 · 경로
 "alt+left"="dir_back"
-"alt+v"="quick_view"
+"alt+right"="dir_forward"
+"alt+n"="new_tab"
+"alt+w"="close_tab"
+"alt+j"="next_tab"
+"alt+k"="prev_tab"
+"alt+b"="bookmarks"
 "alt+i"="complete_path"
-"ctrl+]"="subshell"
-"ctrl+\\"="shell_peek"
-"ctrl+_"="insert_name"
-"ctrl+d"="quick_filter"
-"ctrl+f"="find"
-"ctrl+t"="history"
-"ctrl+g"="help"
-"ctrl+p"="open_palette"
+"ctrl+w"="swap_panels"
+
+# 선택 · 파일 작업
+"ctrl+s"="toggle_mark"
+"ctrl+a"="mark_all"
+"ctrl+u"="unmark_all"
 "ctrl+v"="view"
+"alt+v"="quick_view"
 "ctrl+e"="edit"
 "ctrl+y"="copy"
 "ctrl+x"="move"
 "ctrl+r"="rename"
+"alt+r"="bulk_rename"
 "ctrl+n"="mk_dir"
 "ctrl+k"="delete"
-"ctrl+q"="quit"
-"ctrl+s"="toggle_mark"
-"ctrl+a"="mark_all"
-"ctrl+u"="unmark_all"
-"ctrl+w"="swap_panels"
-"ctrl+l"="refresh"
+"alt+delete"="trash"
+"alt+insert"="restore_trash"
+"alt+z"="create_zip"
+"alt+y"="copy_path"
+"ctrl+_"="insert_name"
+
+# 보기 · 정렬 · 배치
 "ctrl+b"="toggle_hidden"
+"alt+l"="cycle_layout"
+"alt+s"="size_unit"
+"ctrl+l"="refresh"
+
+# 검색 · 기록 · 도구
+"ctrl+d"="quick_filter"
+"ctrl+f"="find"
+"ctrl+t"="history"
+"alt+f"="recent_files"
+"alt+a"="activity"
+"alt+e"="error_search"
+"alt+q"="view_logs"
+"alt+u"="disk_usage"
+
+# 비교 · Git
+"alt+m"="compare_dirs"
+"alt+x"="file_diff"
+"alt+g"="git_status"
+"alt+p"="git_panel"
+
+# 원격 SFTP · 전송
+"alt+c"="connect"
+"alt+d"="disconnect"
+"alt+t"="transfers"
+
+# 셸 · 시스템
+"ctrl+]"="subshell"
+"ctrl+\\"="shell_peek"
+"ctrl+g"="help"
+"ctrl+p"="open_palette"
+"ctrl+q"="quit"
+
 [hints]
 slots=["help","find","view","edit","copy","move","mk_dir","delete","open_palette","quit"]

@@ -75,6 +75,12 @@ cargo build --release --locked
 | Insert selected name(s) into cmdline | `Alt+Enter` (`Ctrl+_` on `mac`/`remote`) |
 | Quick View (opposite panel) | `Alt+V` |
 | View / Edit / Copy / Move / Mkdir / Delete | `F3` / `F4` / `F5` / `F6` / `F7` / `F8` |
+| Bulk rename / Trash / Restore trash | `Alt+R` / `Alt+Delete` / `Alt+Insert` |
+| Create ZIP / Copy absolute path | `Alt+Z` / `Alt+Y` |
+| Layout / Size units / Reverse sort | `Alt+L` / `Alt+S` / `Ctrl+F4` |
+| Compare & sync / File diff / Disk usage | `Alt+M` / `Alt+X` / `Alt+U` |
+| Git status / Git panel badges | `Alt+G` / `Alt+P` |
+| Recent files / Activity / Error search / Logs | `Alt+F` / `Alt+A` / `Alt+E` / `Alt+Q` |
 | Transfer queue / Pause / Background | `Alt+T` / `P` / `B` |
 | Connect / Disconnect SFTP | `Alt+C` / `Alt+D` (`Alt+B` add, `Alt+R` rename, `Del` remove) |
 | Show hidden files | `Alt+.` (`Ctrl+B` on `mac`/`remote`) |

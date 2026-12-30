@@ -70,40 +70,40 @@ cargo build --release --locked
 | 이전 디렉터리 | `alt+left` | `alt+left` | `alt+left` | — | — |
 | 다음 디렉터리 | `alt+right` | `alt+right` | `alt+right` | — | — |
 | 로컬 즐겨찾기 | `alt+b` | `alt+b` | `alt+b` | — | — |
-| 오류 로그 | — | — | — | — | — |
+| 오류 로그 | `alt+q` | `alt+q` | `alt+q` | — | — |
 | 새 탭 | `alt+n` | `alt+n` | `alt+n` | — | — |
 | 탭 닫기 | `alt+w` | `alt+w` | `alt+w` | — | — |
 | 다음 탭 | `alt+j` | `alt+j` | `alt+j` | — | — |
 | 이전 탭 | `alt+k` | `alt+k` | `alt+k` | — | — |
-| 일괄 이름 변경 | — | — | — | — | — |
+| 일괄 이름 변경 | `alt+r` | `alt+r` | `alt+r` | — | — |
 | 전송 대기열 | `alt+t` | `alt+t` | `alt+t` | — | — |
-| 폴더 비교 및 동기화 | — | — | — | — | — |
-| 파일 차이 보기 | — | — | — | — | — |
-| Git 브랜치 및 상태 | — | — | — | — | — |
+| 폴더 비교 및 동기화 | `alt+m` | `alt+m` | `alt+m` | — | — |
+| 파일 차이 보기 | `alt+x` | `alt+x` | `alt+x` | — | — |
+| Git 브랜치 및 상태 | `alt+g` | `alt+g` | `alt+g` | — | — |
 | Git 변경 내역 | — | — | — | — | — |
 | Git 스테이징 차이 | — | — | — | — | — |
 | Git 커밋 이력 | — | — | — | — | — |
-| 디스크 사용량 | — | — | — | — | — |
-| 화면 배치 전환 | — | — | — | — | — |
-| 크기 단위 전환 | — | — | — | — | — |
+| 디스크 사용량 | `alt+u` | `alt+u` | `alt+u` | — | — |
+| 화면 배치 전환 | `alt+l` | `alt+l` | `alt+l` | — | — |
+| 크기 단위 전환 | `alt+s` | `alt+s` | `alt+s` | — | — |
 | 탭 복제 | — | — | — | — | — |
 | 닫은 탭 복원 | — | — | — | — | — |
 | 경로 자동완성 | `alt+i` | `alt+i` | `alt+i` | — | — |
 | 단축키 설정 | — | — | — | — | — |
-| 휴지통으로 이동 | — | — | — | — | — |
-| 휴지통 복원 | — | — | — | — | — |
+| 휴지통으로 이동 | `alt+delete` | `alt+delete` | `alt+delete` | — | — |
+| 휴지통 복원 | `alt+insert` | `alt+insert` | `alt+insert` | — | — |
 | 파일 체크섬 | — | — | — | — | — |
-| ZIP 압축 생성 | — | — | — | — | — |
+| ZIP 압축 생성 | `alt+z` | `alt+z` | `alt+z` | — | — |
 | TAR 압축 생성 | — | — | — | — | — |
-| 최근 파일 | — | — | — | — | — |
+| 최근 파일 | `alt+f` | `alt+f` | `alt+f` | — | — |
 | 파일명 복사 | — | — | — | — | — |
-| 절대경로 복사 | — | — | — | — | — |
+| 절대경로 복사 | `alt+y` | `alt+y` | `alt+y` | — | — |
 | 상대경로 복사 | — | — | — | — | — |
-| 작업 이력 | — | — | — | — | — |
-| 오류 검색 및 재연결 | — | — | — | — | — |
+| 작업 이력 | `alt+a` | `alt+a` | `alt+a` | — | — |
+| 오류 검색 및 재연결 | `alt+e` | `alt+e` | `alt+e` | — | — |
 | Git 스테이징 | — | — | — | — | — |
 | Git 스테이징 해제 | — | — | — | — | — |
-| Git 패널 표시 | — | — | — | — | — |
+| Git 패널 표시 | `alt+p` | `alt+p` | `alt+p` | — | — |
 | 미리보기 | `alt+v` | `alt+v` | `alt+v` | — | — |
 | 편집 | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` | `f4`, `Esc 4` | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` |
 | 복사 | `f5`, `Esc 5` | `ctrl+y`, `Esc 5` | `ctrl+y`, `Esc 5` | `Esc 5` | `ctrl+y`, `Esc 5` |
@@ -115,7 +115,7 @@ cargo build --release --locked
 | 이름 정렬 | `ctrl+f3` | — | — | — | — |
 | 크기 정렬 | `ctrl+f5` | — | — | — | — |
 | 시간 정렬 | `ctrl+f6` | — | — | — | — |
-| 역순 정렬 | — | — | — | — | — |
+| 역순 정렬 | `ctrl+f4` | — | — | — | — |
 | 새로고침 | `ctrl+r` | `ctrl+l` | `ctrl+l` | — | `ctrl+l` |
 | 출력 전환 | `ctrl+o` | `ctrl+o` | `ctrl+o` | `ctrl+o` | `ctrl+o` |
 | 팔레트 | `ctrl+p`, `f9`, `Esc 9` | `ctrl+p`, `Esc 9` | `ctrl+g`, `Esc 9` | `Esc 9` | `Esc 9` |
@@ -124,8 +124,8 @@ cargo build --release --locked
 | 찾기 | `ctrl+f`, `f2`, `Esc 2` | `ctrl+f`, `Esc 2` | `f2`, `Esc 2` | `f2`, `Esc 2` | `ctrl+f`, `Esc 2` |
 | 명령 히스토리 | `alt+h` | `ctrl+t` | `ctrl+x` | `;` | `ctrl+t` |
 | 설정 다시 읽기 | — | — | — | — | — |
-| 연결 | `alt+c` | — | — | `@` | — |
-| 연결 끊기 | `alt+d` | — | — | — | — |
+| 연결 | `alt+c` | `alt+c` | `alt+c` | `@` | — |
+| 연결 끊기 | `alt+d` | `alt+d` | `alt+d` | — | — |
 | 압축 파일로 열기 | — | — | — | — | — |
 | 서브셸 | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` | `ctrl+]` |
 | 서브셸 화면 보기 | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` | `ctrl+\` |
