@@ -6,6 +6,7 @@
 # default, mono, light, dracula, nord, tokyo-night, catppuccin-mocha, gruvbox-dark,
 # one-dark, solarized-dark, solarized-light, github-light, catppuccin-latte
 # ambiguous_wide = false
+# restore_tabs = false # 종료할 때 로컬 탭을 저장하고 다음 시작 시 복원
 
 # [keys]
 # "ctrl+y" = "copy"

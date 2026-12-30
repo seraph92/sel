@@ -11,7 +11,7 @@ pub struct RunningCmd {
     pub quitting: bool,
 }
 #[cfg(windows)]
-fn shell_quote(s: &str) -> String {
+pub(super) fn shell_quote(s: &str) -> String {
     if s.contains([' ', '&', '|', '(', ')', '^', '<', '>']) {
         format!("\"{s}\"")
     } else {
@@ -19,7 +19,7 @@ fn shell_quote(s: &str) -> String {
     }
 }
 #[cfg(unix)]
-fn shell_quote(s: &str) -> String {
+pub(super) fn shell_quote(s: &str) -> String {
     let safe = !s.is_empty()
         && s.chars().all(|c| {
             c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '/' | '+' | ',' | ':' | '@' | '=')

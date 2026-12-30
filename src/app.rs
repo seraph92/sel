@@ -7,7 +7,11 @@ pub mod edit;
 mod filter;
 mod find;
 mod history;
+mod navigation;
+pub mod places;
 pub mod profile;
+pub mod tabs;
+pub mod tools;
 pub use connect::{ConnectEntry, ConnectMenu};
 pub use find::{FindHit, FindState};
 pub use profile::ProfileMenu;
@@ -32,6 +36,10 @@ use std::time::Duration;
 use std::{collections::HashSet, ffi::OsString, path::PathBuf};
 #[derive(Default)]
 pub struct PanelState {
+    pub units: usize,
+    pub git: std::collections::HashMap<OsString, String>,
+    pub branch: String,
+    pub navigation: navigation::Navigation,
     pub pending: PathBuf,
     pub previous: Option<PathBuf>,
     pub resolve: bool,
@@ -104,6 +112,7 @@ pub enum Effect {
     },
     ReplyJob(JobReply),
     CancelJob,
+    PauseJob(bool),
     LoadDir {
         panel: usize,
         path: PathBuf,
@@ -171,6 +180,7 @@ impl PanelState {
     }
     /// 목록 적재 없이 위치를 바로 바꾼다(테스트·교환용). 목록은 비운다.
     pub fn set_location(&mut self, loc: Location) {
+        self.navigation = Default::default();
         self.pending = loc.path.clone();
         self.pending_vfs = loc.vfs.clone();
         self.cwd = loc.path;
@@ -281,6 +291,9 @@ impl PanelState {
         match result {
             Ok(entries) => {
                 if self.cwd != self.pending || self.vfs != self.pending_vfs {
+                    self.visited();
+                    self.git.clear();
+                    self.branch.clear();
                     self.previous = Some(self.cwd.clone());
                     self.previous_vfs = Some(self.vfs.clone());
                     self.marked.clear()
@@ -348,6 +361,7 @@ impl CmdLine {
     }
 }
 pub enum Dialog {
+    Tool(tools::Tool),
     Find(FindState),
     Confirm {
         lines: Vec<String>,
@@ -373,6 +387,7 @@ pub enum Dialog {
     Help(Menu),
     Palette(Menu),
     History(Menu),
+    Places(places::Places),
     /// 원격 접속 대화상자(입력 줄 + 즐겨찾기 목록)
     Connect(ConnectMenu),
     /// SSH 대화형 인증 질문(마스킹 입력 또는 예/아니오)
@@ -407,8 +422,7 @@ impl Menu {
             .min(self.selected)
             .max((self.selected + 1).saturating_sub(rows))
     }
-    fn navigate(&mut self, key: Key, rows: usize) {
-        let count = self.actions().len();
+    fn navigate(&mut self, key: Key, rows: usize, count: usize) {
         let first = self.first_visible(rows);
         let step = if matches!(key, Key::PageUp | Key::PageDown) {
             rows
@@ -442,26 +456,41 @@ impl Menu {
         ) {
             return vec![SwitchProfile];
         }
-        Action::ALL
+        let mut matches: Vec<_> = Action::ALL
             .iter()
             .copied()
             .filter(|a| {
-                format!("{a:?} {}", a.label()).to_lowercase().contains(&q)
+                format!("{a:?} {} {}", a.label(), a.name())
+                    .to_lowercase()
+                    .contains(&q)
                     || *a == SwitchProfile
                         && "settings language keyboard profile theme 설정 언어 키 프로파일 테마"
                             .contains(&q)
             })
-            .collect()
+            .collect();
+        if !q.is_empty() {
+            matches.sort_by_key(|a| {
+                !format!("{a:?}").eq_ignore_ascii_case(&q)
+                    && a.name() != q
+                    && a.label().to_lowercase() != q
+            })
+        }
+        matches
     }
 }
 pub struct AppState {
+    pub layout: usize,
+    pub tabs: [tabs::Tabs; 2],
     pub config: crate::config::Config,
     pub theme: crate::ui::theme::Theme,
     pub theme_name: String,
     pub theme_forced: bool,
     pub history: crate::history::History,
     pub recent_hosts: Vec<String>,
+    pub ssh_aliases: Vec<String>,
     pub recent_hosts_path: Option<PathBuf>,
+    pub bookmarks_path: Option<PathBuf>,
+    pub activity: crate::error_log::ErrorLog,
     pub error_log: crate::error_log::ErrorLog,
     pub view: ViewMode,
     pub output: OutputLog,
@@ -474,6 +503,7 @@ pub struct AppState {
     sequence: u64,
     refresh: bool,
     pub job: Option<JobState>,
+    pub transfers: jobs::Transfers,
     /// 뷰어에 넘기려고 꺼낸 파일의 임시 디렉터리. 뷰어 종료·취소·오류·앱 종료 때 지워진다.
     pub stage: Option<StageDir>,
     /// 진행 중인 원격 편집(임시 파일 포함). 끝나면 지워지고, 저장 실패 때만 보존된다.
@@ -494,6 +524,7 @@ pub struct AppState {
     last_click: Option<(usize, usize, Duration)>,
     /// 서브셸이 실행 중이고 프롬프트 대기가 아니다(메인 루프가 갱신).
     pub subshell_busy: bool,
+    pub preview: crate::viewer::preview::Preview,
     pub viewer: Option<crate::viewer::Viewer>,
     /// 열려 있는 서브셸 화면 오버레이(읽기 전용).
     pub peek: Option<Box<crate::vt::Snapshot>>,
@@ -577,15 +608,26 @@ impl PanelState {
     }
 }
 impl AppState {
+    fn panel_rows(&self, index: usize) -> usize {
+        if self.layout != 1 {
+            return self.rows;
+        }
+        ((self.rows + 3 + index) / 2).saturating_sub(3).max(1)
+    }
     pub fn new(paths: [PathBuf; 2], keymap: Keymap) -> Self {
         Self {
+            layout: 0,
+            tabs: Default::default(),
             config: Default::default(),
             theme: crate::ui::theme::Theme::for_terminal(),
             theme_name: "default".into(),
             theme_forced: false,
             history: Default::default(),
             recent_hosts: vec![],
+            ssh_aliases: vec![],
             recent_hosts_path: None,
+            bookmarks_path: None,
+            activity: Default::default(),
             error_log: Default::default(),
             view: ViewMode::Panels,
             output: Default::default(),
@@ -597,6 +639,7 @@ impl AppState {
             sequence: 0,
             refresh: false,
             job: None,
+            transfers: Default::default(),
             stage: None,
             edit: None,
             panels: paths.map(|cwd| PanelState {
@@ -615,6 +658,7 @@ impl AppState {
             should_quit: false,
             last_click: None,
             subshell_busy: false,
+            preview: Default::default(),
             viewer: None,
             peek: None,
             rows: 1,
@@ -648,9 +692,41 @@ impl AppState {
             return None;
         }
         let index = self.active;
+        let step = self.panel_rows(index).saturating_sub(1).max(1);
         let p = &mut self.panels[index];
-        let step = (self.rows - 1).max(1);
         match a {
+            CycleLayout => {
+                self.layout = (self.layout + 1) % 3;
+                if self.layout == 2 {
+                    self.preview.enabled = false
+                }
+            }
+            SizeUnit => {
+                p.units = (p.units + 1) % 5;
+                let unit = p.units;
+                self.message(["Auto", "B", "KiB", "MiB", "GiB"][unit].into())
+            }
+            RecentFiles => self.open_places(a),
+            CompletePath | EditKeys | Trash | RestoreTrash | Checksum | CreateZip | CreateTar
+            | CopyName | CopyPath | CopyRelative | Activity | ErrorSearch | GitStage
+            | GitUnstage | GitPanel => self.open_tool(a),
+            Transfers => self.show_transfers(),
+            Quit if self.transfers.deferred.is_some() => (),
+            Quit if self.job.is_some() => {
+                self.transfers.background = false;
+                self.dialog = Some(Dialog::Confirm {
+                    lines: vec![
+                        crate::i18n::pick(
+                            "전송과 대기열을 취소할까요? 완료 후 다시 종료하세요",
+                            "Cancel transfers and queue? Quit again when stopped",
+                        )
+                        .into(),
+                    ],
+                    yes: false,
+                    decision: Decision::Cancel,
+                })
+            }
+            Disconnect if self.job.is_some() => self.show_transfers(),
             Copy | Move | Rename | Delete | MkDir => self.file_action(a),
             ToggleOutput => self.toggle_output(),
             Enter if !self.cmdline.text.is_empty() => return self.command(),
@@ -731,16 +807,26 @@ impl AppState {
             ShellPeek => return Some(Effect::ShellPeek),
             SwitchProfile => self.open_profile(),
             InsertName => self.insert_name(),
+            QuickView => {
+                self.view = ViewMode::Panels;
+                if self.layout == 2 {
+                    self.layout = 0
+                }
+                self.preview.enabled = !self.preview.enabled;
+            }
             Connect => self.open_connect(),
             Disconnect => self.disconnect(),
             Quit => {
                 self.should_quit = true;
                 return Some(Effect::Quit);
             }
+            DuplicateTab | ReopenTab | NewTab | NextTab | PrevTab | CloseTab => return self.tab(a),
+            DirBack | DirForward => return p.navigate_dir(index, a == DirForward),
             SwitchPanel => self.active = 1 - index,
             SwapPanels => {
                 if !self.panels.iter().any(|p| p.loading) {
                     self.panels.swap(0, 1);
+                    self.tabs.swap(0, 1);
                     self.active = 1 - index
                 }
             }
@@ -860,6 +946,9 @@ impl AppState {
                 }))
             }
             History => self.open_history(),
+            DiskUsage | GitStatus | GitDiff | GitStaged | GitLog | BulkRename | CompareDirs
+            | FileDiff => self.open_tool(a),
+            Bookmarks | ViewLogs => self.open_places(a),
             ReloadConfig => return Some(Effect::ReloadConfig),
             Help | OpenPalette => {
                 self.dialog = Some(if a == Help {
@@ -949,6 +1038,8 @@ impl AppState {
             let d = match dialog {
                 Dialog::Help(m) | Dialog::Palette(m) => m,
                 Dialog::Find(_) => return self.find_key(k),
+                Dialog::Tool(_) => return self.tool_key(k),
+                Dialog::Places(_) => return self.place_key(k),
                 Dialog::History(_) => return self.history_key(k),
                 Dialog::Connect(_) => return self.connect_key(k),
                 Dialog::AskPass(_) => return self.ask_key(k),
@@ -973,7 +1064,7 @@ impl AppState {
                     }
                 }
                 Key::Up | Key::Down | Key::PageUp | Key::PageDown => {
-                    d.navigate(k.key, Menu::page_rows(self.rows + 6))
+                    d.navigate(k.key, Menu::page_rows(self.rows + 6), d.actions().len())
                 }
                 key if !help => {
                     d.query.edit(key);
@@ -1043,6 +1134,9 @@ impl AppState {
                                 self.dialog.as_mut()
                             {
                                 menu.selected = idx;
+                            } else if let Some(Dialog::Places(d)) = self.dialog.as_mut() {
+                                let menu = &mut d.menu;
+                                menu.selected = idx;
                             }
                             return self.key(KeyChord {
                                 ctrl: false,
@@ -1066,6 +1160,8 @@ impl AppState {
                                 | Dialog::Palette(_)
                                 | Dialog::Profile(_)
                                 | Dialog::History(_)
+                                | Dialog::Places(_)
+                                | Dialog::Tool(_)
                                 | Dialog::Connect(_)
                                 | Dialog::Find(_)
                         )
@@ -1108,7 +1204,32 @@ impl AppState {
         let row = usize::from(m.row);
         let w = self.width;
         let hint_row = self.rows + 5;
-        let panel_idx = usize::from(col >= w / 2);
+        let mut row = row;
+        let panel_idx = if row >= self.rows + 3 {
+            self.active
+        } else {
+            match self.layout {
+                1 => {
+                    let split = (self.rows + 3) / 2;
+                    if row >= split {
+                        row -= split;
+                        1
+                    } else {
+                        0
+                    }
+                }
+                2 => self.active,
+                _ => usize::from(col >= w / 2),
+            }
+        };
+        let num_rows = self.panel_rows(panel_idx);
+        if self.preview.enabled
+            && self.view == ViewMode::Panels
+            && panel_idx != self.active
+            && row < self.rows + 3
+        {
+            return None;
+        }
         match m.kind {
             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
                 let delta = if matches!(m.kind, MouseEventKind::ScrollUp) {
@@ -1156,7 +1277,7 @@ impl AppState {
                 // 패널 전환 및 항목 선택/더블클릭 진입
                 if row < self.rows + 3 {
                     self.active = panel_idx;
-                    if row >= 2 && row < 2 + self.rows {
+                    if row >= 2 && row < 2 + num_rows {
                         let target = self.panels[panel_idx].scroll + (row - 2);
                         if target < self.panels[panel_idx].visible_len() {
                             self.panels[panel_idx].cursor = target;
@@ -1178,7 +1299,7 @@ impl AppState {
                 if self.view == ViewMode::Output {
                     return None;
                 }
-                if row >= 2 && row < 2 + self.rows {
+                if row >= 2 && row < 2 + num_rows {
                     let target = self.panels[panel_idx].scroll + (row - 2);
                     if target < self.panels[panel_idx].visible_len() {
                         self.active = panel_idx;
@@ -1403,7 +1524,7 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
                 s.dirty = true
             }
         },
-        AppEvent::Job(event) => effects.extend(s.job_event(event)),
+        AppEvent::Job(event) => effects.extend(s.receive_transfer(event)),
         AppEvent::EditChecked { result } => {
             s.dirty = true;
             effects.extend(s.edit_checked(result))
@@ -1426,6 +1547,7 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
         }
         AppEvent::Tick => {
             s.error_log.maintain();
+            s.poll_tool();
             if let Some(v) = &mut s.viewer {
                 s.dirty |= v.tick(s.width, s.rows + 6)
             }
@@ -1448,13 +1570,24 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
     {
         effects.insert(0, Effect::CancelFind { id })
     }
+    if s.dialog.is_none() && s.viewer.is_none() && s.peek.is_none() {
+        if let Some(event) = s.transfers.deferred.take() {
+            effects.extend(s.receive_transfer(event))
+        } else {
+            effects.extend(s.next_transfer())
+        }
+    }
     if std::mem::take(&mut s.refresh) {
         effects.extend(s.reload())
     }
     s.show_ask();
     effects.extend(std::mem::take(&mut s.queued));
-    for p in &mut s.panels {
-        p.align(s.rows)
+    for i in 0..2 {
+        let rows = s.panel_rows(i);
+        s.panels[i].align(rows)
     }
+    s.dirty |= s
+        .preview
+        .update(s.active, &s.panels[s.active], s.now, &s.config);
     effects
 }

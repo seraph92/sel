@@ -184,6 +184,13 @@ fn download_small_and_large_files_match_by_hash() {
     }
     let c = open(&h, &format!("selhost{}", root.display())).unwrap();
     let mut out = vec![];
+    let mut prefix = vec![];
+    c.vfs
+        .open_prefix(&root.join("big.bin"), 65536)
+        .unwrap()
+        .read_to_end(&mut prefix)
+        .unwrap();
+    assert_eq!(prefix.len(), 65536);
     c.vfs
         .open_read(&root.join("작은 파일.txt"))
         .unwrap()

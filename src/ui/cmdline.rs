@@ -40,6 +40,17 @@ pub fn draw(f: &mut Frame, s: &AppState) {
         "Esc-".into()
     } else if let Some((msg, _)) = &s.status {
         msg.clone()
+    } else if s.transfers.background
+        && let Some(j) = &s.job
+    {
+        crate::localized!(
+            format,
+            "전송 {}/{} B · 대기 {}",
+            "Transfer {}/{} B · {} queued",
+            j.copied,
+            j.bytes,
+            s.transfers.queue.len()
+        )
     } else if !p.marked.is_empty() {
         let hidden = p.concealed_marks();
         if hidden > 0 {

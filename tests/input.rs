@@ -51,7 +51,7 @@ fn profiles() {
         key(&mut s, KeyCode::Esc);
         type_text(&mut s, "9");
         assert_eq!(s.dialog.as_ref().unwrap().actions(), Action::ALL);
-        assert_eq!(Action::ALL.len(), 43);
+        assert_eq!(Action::ALL.len(), 81);
         let original = [
             CursorUp,
             CursorDown,
@@ -397,6 +397,8 @@ fn palette_page_navigation() {
     key(&mut s, KeyCode::PageDown);
     assert_eq!(pos(&s).0, 32);
     key(&mut s, KeyCode::PageDown);
+    assert_eq!(pos(&s).0, 64);
+    key(&mut s, KeyCode::PageDown);
     assert_eq!(pos(&s).0, Action::ALL.len() - 1);
     type_text(&mut s, "SortBy");
     key(&mut s, KeyCode::PageDown);
@@ -404,4 +406,34 @@ fn palette_page_navigation() {
     key(&mut s, KeyCode::PageUp);
     assert_eq!(pos(&s), (0, 0));
     assert_eq!(s.dialog.as_ref().unwrap().menu().query.text, "SortBy");
+}
+
+#[test]
+fn panel_navigation_commits_only_successful_visits() {
+    let mut s = state("classic");
+    for path in ["a", "b"] {
+        let p = &mut s.panels[0];
+        p.load(0, PathBuf::from(path));
+        p.receive(p.load_gen, Ok(vec![]));
+    }
+    let go = |s: &mut AppState, k| update(s, AppEvent::Input(Event::Key(KeyEvent::new(k, M::ALT))));
+    go(&mut s, KeyCode::Left);
+    let p = &mut s.panels[0];
+    p.receive(p.load_gen, Err("missing".into()));
+    assert_eq!(p.cwd, PathBuf::from("b"));
+    go(&mut s, KeyCode::Left);
+    let p = &mut s.panels[0];
+    p.receive(p.load_gen, Ok(vec![]));
+    assert_eq!(p.cwd, PathBuf::from("a"));
+    go(&mut s, KeyCode::Right);
+    let p = &mut s.panels[0];
+    p.receive(p.load_gen, Ok(vec![]));
+    assert_eq!(p.cwd, PathBuf::from("b"));
+    go(&mut s, KeyCode::Left);
+    let p = &mut s.panels[0];
+    p.receive(p.load_gen, Ok(vec![]));
+    p.load(0, "c".into());
+    p.receive(p.load_gen, Ok(vec![]));
+    assert!(go(&mut s, KeyCode::Right).is_empty());
+    assert_eq!(s.panels[1].cwd, PathBuf::from("/"));
 }

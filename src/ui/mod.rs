@@ -54,13 +54,31 @@ pub fn draw(f: &mut Frame, s: &AppState) {
         output_view::draw(f, s)
     } else {
         let half = r.width / 2;
+        let h = r.height - 3;
         for (i, (x, w)) in [(0, half), (half, r.width - half)].into_iter().enumerate() {
-            panel::draw(
+            let area = match s.layout {
+                1 => Rect::new(
+                    0,
+                    if i == 0 { 0 } else { h / 2 },
+                    r.width,
+                    (h + i as u16) / 2,
+                ),
+                2 if i != s.active => continue,
+                2 => Rect::new(0, 0, r.width, h),
+                _ => Rect::new(x, 0, w, h),
+            };
+            if s.preview.enabled && i != s.active {
+                s.preview
+                    .draw(f, area, &s.panels[s.active], s.active_theme());
+                continue;
+            }
+            panel::draw_tab(
                 f,
-                Rect::new(x, 0, w, r.height - 3),
+                area,
                 &s.panels[i],
                 s.active == i,
                 s.active_theme(),
+                &s.tabs[i].label(),
             )
         }
     }

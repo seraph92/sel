@@ -122,6 +122,9 @@ pub trait Vfs: Send + Sync + 'static {
     /// 절대 경로 정규화.
     fn canonical(&self, path: &Path) -> io::Result<PathBuf>;
     fn open_read(&self, path: &Path) -> io::Result<Box<dyn Read + Send>>;
+    fn open_prefix(&self, path: &Path, limit: u64) -> io::Result<Box<dyn Read + Send>> {
+        Ok(Box::new(self.open_read(path)?.take(limit)))
+    }
     /// 여러 파일을 읽는다. 기본 구현은 `open_read` 반복이다.
     /// `f(i, reader)`는 `items[i]`의 내용을 받는다. 호출 순서는 구현이 정한다.
     fn read_batch(

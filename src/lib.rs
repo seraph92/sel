@@ -8,6 +8,7 @@ pub mod error_log;
 pub mod event;
 pub mod exec;
 pub mod fs;
+mod helper;
 pub mod history;
 pub mod i18n;
 pub mod input;

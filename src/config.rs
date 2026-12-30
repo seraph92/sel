@@ -21,6 +21,7 @@ pub struct Config {
     pub language: Option<crate::i18n::Language>,
     pub theme: Option<String>,
     pub ambiguous_wide: Option<bool>,
+    pub restore_tabs: bool,
     pub user_keys: Vec<(String, String)>,
     pub user_keys_empty: Vec<(String, String)>,
     pub themes: Vec<ThemeSpec>,
@@ -253,15 +254,20 @@ fn is_any_header(line: &str) -> bool {
     line.trim_start().starts_with('[')
 }
 /// 설정 파일 `[general]` 표의 문자열 한 줄만 최소 수정한 새 내용을 만든다.
-fn edit_general(old: &str, field: &str, name: &str) -> Result<String, String> {
+fn edit_field(old: &str, section: &str, field: &str, name: &str) -> Result<String, String> {
     let eol = if old.contains("\r\n") { "\r\n" } else { "\n" };
-    let entry = format!("{field} = {}", Value::String(name.into()));
+    let key = if section == "general" {
+        field.to_owned()
+    } else {
+        Value::String(field.into()).to_string()
+    };
+    let entry = format!("{key} = {}", Value::String(name.into()));
     let mut lines: Vec<String> = old.split_inclusive('\n').map(str::to_owned).collect();
     let has_keys = old
         .parse::<Table>()
         .ok()
-        .is_some_and(|t| t.contains_key("general"));
-    let header = lines.iter().position(|l| is_header(l, "general"));
+        .is_some_and(|t| t.contains_key(section));
+    let header = lines.iter().position(|l| is_header(l, section));
     if has_keys && header.is_none() {
         return Err(crate::i18n::pick(
             "[general]이 표 머리글 형태가 아니라 자동으로 수정할 수 없습니다",
@@ -279,7 +285,7 @@ fn edit_general(old: &str, field: &str, name: &str) -> Result<String, String> {
             if !lines.is_empty() {
                 lines.push(eol.to_owned())
             }
-            lines.push(format!("[general]{eol}"));
+            lines.push(format!("[{section}]{eol}"));
             lines.push(format!("{entry}{eol}"));
         }
         Some(h) => {
@@ -347,6 +353,14 @@ pub fn save_theme(path: &Path, name: &str) -> Result<(), String> {
     save_general(path, "theme", name)
 }
 fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
+    save_field(path, "general", field, name)
+}
+pub(crate) fn save_field(
+    path: &Path,
+    section: &str,
+    field: &str,
+    name: &str,
+) -> Result<(), String> {
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let existing = match fs::read(&target) {
         Ok(b) => Some(String::from_utf8(b).map_err(|_| {
@@ -373,7 +387,7 @@ fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
             "Not saved. Cannot parse config: {e}"
         )
     })?;
-    let new = edit_general(old, field, name)?;
+    let new = edit_field(old, section, field, name)?;
     // 쓰기 전에 결과를 검증한다: 지정한 항목만 바뀌고 나머지는 같아야 한다.
     let after: Table = new.parse().map_err(|e| {
         crate::localized!(
@@ -384,7 +398,7 @@ fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
     })?;
     let mut expected = before;
     let keys = expected
-        .entry("general")
+        .entry(section)
         .or_insert_with(|| Value::Table(Table::new()));
     match keys {
         Value::Table(t) => {
@@ -621,6 +635,7 @@ fn parse(root: Table) -> Loaded {
                     .filter(|s| !s.is_empty())
                     .map(|s| c.theme = Some(s.into())),
                 ("general", "ambiguous_wide") => v.as_bool().map(|b| c.ambiguous_wide = Some(b)),
+                ("general", "restore_tabs") => v.as_bool().map(|b| c.restore_tabs = b),
                 ("keys", _) => v
                     .as_str()
                     .map(|a| c.user_keys.push((key.clone(), a.into()))),

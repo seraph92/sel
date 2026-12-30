@@ -312,6 +312,9 @@ impl Vfs for RemoteVfs {
         Ok(PathBuf::from(crate::fs::platform::os_str(&name)?))
     }
     fn open_read(&self, path: &Path) -> io::Result<Box<dyn Read + Send>> {
+        self.open_prefix(path, u64::MAX)
+    }
+    fn open_prefix(&self, path: &Path, limit: u64) -> io::Result<Box<dyn Read + Send>> {
         let cancel = Self::never();
         let session = self.session();
         let handle = expect_handle(session.call(&cancel, ty::OPEN, |p| {
@@ -325,6 +328,11 @@ impl Vfs for RemoteVfs {
             .ok()
             .and_then(|r| expect_attrs(r).ok())
             .and_then(|a| a.size);
+        let size = if limit == u64::MAX {
+            size
+        } else {
+            Some(size.unwrap_or(limit).min(limit))
+        };
         let (chunk, inflight) = session.transfer_params();
         let chunk = chunk as u32;
         Ok(Box::new(RemoteReader {
@@ -458,8 +466,11 @@ impl RemoteReader {
     }
     fn fill(&mut self) -> io::Result<()> {
         while self.queue.len() < self.inflight && !self.size.is_some_and(|s| self.next >= s) {
-            let req = self.request(self.next, self.chunk)?;
-            self.next += u64::from(self.chunk);
+            let len = self.size.map_or(self.chunk, |n| {
+                (n - self.next).min(self.chunk.into()) as u32
+            });
+            let req = self.request(self.next, len)?;
+            self.next += u64::from(len);
             self.queue.push_back(req);
         }
         let Some(req) = self.queue.pop_front() else {

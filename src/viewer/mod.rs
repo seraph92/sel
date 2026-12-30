@@ -1,5 +1,7 @@
 //! 읽기 전용 내장 뷰어. 패널과 명령줄 상태를 건드리지 않는다.
 mod file;
+mod image;
+pub mod preview;
 mod render;
 mod syntax;
 use crate::{
@@ -98,7 +100,7 @@ impl Encoding {
             1
         }
     }
-    fn detect(b: &[u8]) -> Self {
+    pub(crate) fn detect(b: &[u8]) -> Self {
         if b.starts_with(&[255, 254]) {
             return Self::Le;
         }
@@ -128,7 +130,7 @@ impl Encoding {
             Self::Utf8
         }
     }
-    fn decode(self, bytes: &[u8]) -> String {
+    pub(crate) fn decode(self, bytes: &[u8]) -> String {
         match self {
             Self::Utf8 => String::from_utf8_lossy(bytes).into_owned(),
             Self::Korean => crate::archive::cp949::decode(bytes).unwrap_or_else(|| {

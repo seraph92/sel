@@ -72,7 +72,7 @@ fn action_label_and_palette() {
     assert_eq!(Action::SwitchProfile.name(), "switch_profile");
     assert_eq!(Action::named("switch_profile"), Some(Action::SwitchProfile));
     assert_eq!(Action::SwitchProfile.label(), "키 프로파일 변경");
-    assert_eq!(Action::ALL.len(), 43);
+    assert_eq!(Action::ALL.len(), 81);
     for name in ["classic", "mac", "remote"] {
         let map = profile::load(Some(name.into())).unwrap();
         assert_eq!(map.labels(Action::SwitchProfile), "", "{name}");

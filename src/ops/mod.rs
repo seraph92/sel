@@ -132,10 +132,14 @@ pub enum JobReply {
     Abort,
 }
 pub struct Job {
+    paused: Arc<AtomicBool>,
     pub replies: Sender<JobReply>,
     cancel: Arc<AtomicBool>,
 }
 impl Job {
+    pub fn pause(&self, p: bool) {
+        self.paused.store(p, Ordering::Release)
+    }
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Release);
         let _ = self.replies.send(JobReply::Cancel);
@@ -166,14 +170,17 @@ fn spawn_engine(
 ) -> Job {
     let (replies, rx) = mpsc::channel();
     let job = Job {
+        paused: Arc::default(),
         replies,
         cancel: Arc::default(),
     };
+    let paused = job.paused.clone();
     let cancel = job.cancel.clone();
     std::thread::spawn(move || {
         // 원격 VFS의 읽기·쓰기 대기가 작업 취소를 100ms 안에 알아차리도록 토큰을 지정한다.
         crate::vfs::set_current_cancel(Cancel::from_flag(cancel.clone()));
         let mut worker = Worker {
+            paused,
             tx,
             rx,
             token: Cancel::from_flag(cancel.clone()),
@@ -202,6 +209,7 @@ fn spawn_engine(
     job
 }
 struct Worker {
+    paused: Arc<AtomicBool>,
     tx: Sender<AppEvent>,
     rx: Receiver<JobReply>,
     cancel: Arc<AtomicBool>,
@@ -269,6 +277,9 @@ impl Worker {
         self.cancel.load(Ordering::Acquire)
     }
     fn check(&self) -> io::Result<()> {
+        while self.paused.load(Ordering::Acquire) && !self.stopped() {
+            std::thread::sleep(Duration::from_millis(40));
+        }
         if self.stopped() {
             Err(invalid(crate::i18n::pick(
                 "작업 취소",

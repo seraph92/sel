@@ -7,6 +7,16 @@ use crate::{
 };
 use ratatui::{Frame, layout::Rect};
 pub fn draw(f: &mut Frame, r: Rect, p: &PanelState, active: bool, theme: &Theme) {
+    draw_tab(f, r, p, active, theme, "")
+}
+pub(super) fn draw_tab(
+    f: &mut Frame,
+    r: Rect,
+    p: &PanelState,
+    active: bool,
+    theme: &Theme,
+    tab: &str,
+) {
     if r.width < 24 || r.height < 4 {
         return;
     }
@@ -28,11 +38,17 @@ pub fn draw(f: &mut Frame, r: Rect, p: &PanelState, active: bool, theme: &Theme)
     } else {
         p.label()
     };
+    let shown = if p.branch.is_empty() {
+        shown
+    } else {
+        format!("{shown} [{}]", p.branch)
+    };
     let title = truncate_start(
         &sanitize_display(&shown),
-        w.saturating_sub(display_width(badge)),
+        w.saturating_sub(display_width(badge) + display_width(tab)),
         ellipsis(),
     );
+    let title = format!("{tab}{title}");
     let top = format!(
         "{}{}{}{}{}",
         border.2,
@@ -79,13 +95,14 @@ pub fn draw(f: &mut Frame, r: Rect, p: &PanelState, active: bool, theme: &Theme)
             theme.filter_bar,
         );
     }
+    let size_width = if p.units == 1 { 20.min(w - 4) } else { 7 };
     let date = if w >= 36 { 12 } else { 0 };
     let mode = if w >= 50 { 10 } else { 0 };
     let columns = |name: &str, size: &str, time: &str, perm: &str| {
         format!(
             "{} {}{}{}",
-            pad_end(name, w - 8 - date - mode),
-            pad_start(size, 7),
+            pad_end(name, w - 1 - size_width - date - mode),
+            pad_start(size, size_width),
             pad_start(time, date),
             pad_start(perm, mode)
         )
@@ -127,6 +144,22 @@ pub fn draw(f: &mut Frame, r: Rect, p: &PanelState, active: bool, theme: &Theme)
             )
         } else if let Some(e) = p.get_entry(idx - 1) {
             let mut name = e.display.clone();
+            if let Some(status) = p.git.get(&e.name) {
+                name = format!("{status} {name}")
+            }
+            let size = if matches!(e.kind, EntryKind::File) && p.units != 0 {
+                if p.units == 1 {
+                    e.size.to_string()
+                } else {
+                    format!(
+                        "{:.1}{}",
+                        e.size as f64 / 1024f64.powi(p.units as i32 - 1),
+                        ["", "", "K", "M", "G"][p.units]
+                    )
+                }
+            } else {
+                e.size_label()
+            };
             let mut style = match e.kind {
                 EntryKind::Dir => theme.dir,
                 EntryKind::Symlink { broken, .. } => {
@@ -157,12 +190,7 @@ pub fn draw(f: &mut Frame, r: Rect, p: &PanelState, active: bool, theme: &Theme)
                 };
             }
             (
-                columns(
-                    &name,
-                    &e.size_label(),
-                    &e.time_label(),
-                    &permissions(e.mode),
-                ),
+                columns(&name, &size, &e.time_label(), &permissions(e.mode)),
                 style,
             )
         } else if i == 3 && p.filter.is_some() && p.visible_len() == 1 {

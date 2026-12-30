@@ -9,6 +9,9 @@ Browse local directories, archives, and remote SFTP servers side by side, run sh
 
 ## Features
 
+- **Navigation and file operations** — Quick View, panel tabs, directory history, bookmarks, bulk rename and a background transfer queue.
+- **Comparison and inspection** — Use the palette for selective directory sync, file diffs, Git reports, disk usage and error logs. See the [user manual](docs/user-manual.md).
+- **More tools** — Press Esc 9 for trash and restore, ZIP/TAR creation, SHA-256, key bindings, layouts, Git staging and file activity. F8 permanently deletes. Regex replacement requires Python 3 and image previews require Pillow.
 - **Dual-pane navigation & mouse support**: Tab or click to switch panels, double-click to enter, right-click to mark, wheel scroll, and clickable bottom function-key bar and dialog buttons.
 - **Built-in viewer & themes**: Syntax-highlighted viewer with encoding detection and search, plus preset/custom themes (`NO_COLOR` and `TERM=dumb` aware).
 - **Archive browsing**: Read-only exploration and safe extraction for `.zip`, `.jar`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.7z`, and `.rar` (including CP949 Korean filename decoding).

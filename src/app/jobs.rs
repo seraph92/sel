@@ -26,6 +26,7 @@ pub enum Decision {
     /// 원격 편집: 서버 쪽 변경을 덮어쓸지(기본 아니오)
     EditOverwrite,
     Run(JobSpec, JobVfs),
+    Sync(Vec<(JobSpec, JobVfs)>),
     Cancel,
     Quit,
     /// 프로세스를 죽이지 않고 앱만 종료한다.
@@ -146,7 +147,7 @@ impl AppState {
         self.start_job(spec, jv, Some(dest))
     }
     pub(super) fn file_action(&mut self, a: Action) {
-        if self.job.is_some() {
+        if self.job.is_some() && !(self.transfers.background && matches!(a, Copy | Move)) {
             return self.message(
                 crate::i18n::pick("작업이 진행 중입니다", "Operation in progress").into(),
             );
@@ -270,6 +271,11 @@ impl AppState {
             self.message(reason.into());
             return None;
         }
+        if self.job.is_some() {
+            self.transfers.queue.push_back((spec, jv));
+            self.message(crate::i18n::pick("전송 대기열에 추가했습니다", "Transfer queued").into());
+            return None;
+        }
         self.start_job(spec, jv, None)
     }
     pub(super) fn start_job(
@@ -289,6 +295,31 @@ impl AppState {
         } else {
             None
         };
+        if matches!(
+            spec.kind,
+            JobKind::Copy | JobKind::Move | JobKind::Rename | JobKind::MkDir | JobKind::Delete
+        ) {
+            self.activity.record(
+                "start",
+                &format!(
+                    "{:?} {} → {}",
+                    spec.kind,
+                    spec.sources
+                        .iter()
+                        .take(8)
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    spec.dest
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_default()
+                ),
+            );
+        }
+        self.transfers.selected = 0;
+        self.transfers.paused = false;
+        self.transfers.transferable = matches!(spec.kind, JobKind::Copy | JobKind::Move);
         self.job = Some(JobState {
             started: self.now,
             total: 0,
@@ -448,8 +479,18 @@ impl AppState {
                 if let Some(note) = &j.archive_note {
                     line.push_str(&format!(" · {note}"))
                 }
+                self.activity.record("finish", &line);
                 self.message(line);
-                let effects = self.reload();
+                let effects = if self.transfers.background {
+                    self.panels
+                        .iter_mut()
+                        .enumerate()
+                        .filter(|(_, p)| !p.loading)
+                        .map(|(i, p)| p.request(i, p.cwd.clone()))
+                        .collect()
+                } else {
+                    self.reload()
+                };
                 if summary.success > 0 && j.focus.is_some() {
                     self.panels[self.active].focus = j.focus
                 }
@@ -480,6 +521,37 @@ impl AppState {
         let conflict_dialog = matches!(d, Dialog::Conflict { .. });
         match &mut d {
             Dialog::Progress => {
+                if self.transfers.transferable {
+                    let t = &mut self.transfers;
+                    let last = t.queue.len().saturating_sub(1);
+                    let i = t.selected.min(last);
+                    match key {
+                        Key::Char('p') => {
+                            t.paused = !t.paused;
+                            self.dialog = Some(Dialog::Progress);
+                            return Some(Effect::PauseJob(t.paused));
+                        }
+                        Key::Up => t.selected = i.saturating_sub(1),
+                        Key::Down => t.selected = (i + 1).min(last),
+                        Key::Delete => {
+                            t.queue.remove(i);
+                            t.selected = i.min(t.queue.len().saturating_sub(1))
+                        }
+                        Key::Char('+') if i > 0 => {
+                            t.queue.swap(i, i - 1);
+                            t.selected -= 1
+                        }
+                        Key::Char('-') if i < last => {
+                            t.queue.swap(i, i + 1);
+                            t.selected += 1
+                        }
+                        _ => (),
+                    }
+                }
+                if key == Key::Char('b') && self.transfers.transferable {
+                    self.transfers.background = true;
+                    return None;
+                }
                 if key == Key::Esc {
                     d = Dialog::Confirm {
                         yes: false,
@@ -505,7 +577,9 @@ impl AppState {
                         Decision::EditSave => return self.edit_answer_save(accepted),
                         Decision::EditOverwrite => return self.edit_answer_overwrite(accepted),
                         _ if !accepted => {
-                            self.dialog = self.job.as_ref().map(|_| Dialog::Progress);
+                            if !self.transfers.background {
+                                self.dialog = self.job.as_ref().map(|_| Dialog::Progress);
+                            }
                             return None;
                         }
                         _ => (),
@@ -513,7 +587,15 @@ impl AppState {
                     return match decision {
                         Decision::EditSave | Decision::EditOverwrite => None,
                         Decision::Run(spec, jv) => self.begin_job(spec, jv),
+                        Decision::Sync(specs) => {
+                            let mut jobs = specs.into_iter();
+                            let (first, jv) = jobs.next()?;
+                            let effect = self.begin_job(first, jv)?;
+                            self.transfers.queue.extend(jobs);
+                            Some(effect)
+                        }
                         Decision::Cancel => {
+                            self.transfers.queue.clear();
                             self.dialog = Some(Dialog::Progress);
                             Some(Effect::CancelJob)
                         }
@@ -722,5 +804,70 @@ impl AppState {
         }
         self.dialog = Some(d);
         None
+    }
+}
+#[derive(Default)]
+pub struct Transfers {
+    pub paused: bool,
+    pub selected: usize,
+    pub background: bool,
+    pub queue: std::collections::VecDeque<(JobSpec, JobVfs)>,
+    pub deferred: Option<JobEvent>,
+    pub transferable: bool,
+}
+impl AppState {
+    pub(super) fn show_transfers(&mut self) {
+        if self.transfers.deferred.is_some() {
+            return;
+        }
+        if self.job.is_some() {
+            self.transfers.background = false;
+            self.dialog = Some(Dialog::Progress);
+        } else {
+            self.message(crate::i18n::pick("진행 중인 전송 없음", "No active transfers").into())
+        }
+    }
+    pub(super) fn receive_transfer(&mut self, event: JobEvent) -> Vec<Effect> {
+        if self.transfers.background
+            && (self.dialog.is_some() || self.viewer.is_some() || self.peek.is_some())
+            && matches!(
+                event,
+                JobEvent::AskError { .. }
+                    | JobEvent::AskConflict { .. }
+                    | JobEvent::Done { .. }
+                    | JobEvent::Cancelled { .. }
+            )
+        {
+            self.transfers.deferred = Some(event);
+            return vec![];
+        }
+        if matches!(
+            event,
+            JobEvent::AskError { .. } | JobEvent::AskConflict { .. }
+        ) {
+            self.transfers.background = false;
+        }
+        let finished = matches!(event, JobEvent::Done { .. } | JobEvent::Cancelled { .. });
+        if matches!(event, JobEvent::Cancelled { .. }) {
+            self.transfers.queue.clear()
+        }
+        let mut effects = self.job_event(event);
+        if finished {
+            self.transfers.background = false;
+            if self.dialog.is_none() {
+                effects.extend(self.next_transfer())
+            }
+        }
+        effects
+    }
+    pub(super) fn next_transfer(&mut self) -> Option<Effect> {
+        if self.job.is_some() {
+            return None;
+        }
+        let (spec, jv) = self.transfers.queue.pop_front()?;
+        let effect = self.begin_job(spec, jv)?;
+        self.transfers.background = true;
+        self.dialog = None;
+        Some(effect)
     }
 }

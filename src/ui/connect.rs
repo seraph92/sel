@@ -15,7 +15,10 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
         .iter()
         .filter(|e| matches!(e, ConnectEntry::Bookmark(_)))
         .count();
-    let recent_count = list.len() - bookmark_count;
+    let recent_count = list
+        .iter()
+        .filter(|e| matches!(e, ConnectEntry::Recent(_)))
+        .count();
     let rows = usize::from(h - 3);
     let first = (menu.selected + 1).saturating_sub(rows);
     let t = &state.theme;
@@ -88,6 +91,7 @@ pub(super) fn draw(f: &mut Frame, menu: &ConnectMenu, state: &AppState) {
                                     .unwrap_or_default()
                             ))
                         }
+                        ConnectEntry::Alias(host) => sanitize_display(&format!("[SSH] {host}")),
                         ConnectEntry::Recent(host) => sanitize_display(&format!(
                             "[{}] {}",
                             crate::i18n::pick("최근", "Recent"),

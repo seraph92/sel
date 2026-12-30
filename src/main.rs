@@ -244,6 +244,7 @@ fn run() -> Result<Vec<String>> {
     let cwd_file = sel::cwd_file::target(opts.cwd_file, std::env::var_os("SEL_CWD_FILE"));
     execute!(stdout(), EnableMouseCapture)?;
     let cwd = std::env::current_dir()?;
+    let explicit = opts.paths.len();
     let mut paths = opts.paths.into_iter();
     let left = paths.next().unwrap_or_else(|| cwd.clone());
     let right = paths
@@ -264,12 +265,27 @@ fn run() -> Result<Vec<String>> {
     ));
     let recent_path = sel::history::default_path(state_dir.as_deref(), home.as_deref())
         .map(|p| p.with_file_name("recent_hosts"));
+    state.bookmarks_path = recent_path
+        .as_ref()
+        .map(|p| p.with_file_name("bookmarks.toml"));
+    state.activity =
+        sel::error_log::ErrorLog::new(recent_path.as_ref().map(|p| p.with_file_name("activity")));
     state.set_recent_hosts_path(recent_path);
     state.error_log = sel::error_log::ErrorLog::new(sel::error_log::default_dir(
         state_dir.as_deref(),
         home.as_deref(),
     ));
     settings.apply(&mut state, false);
+    let session_file = state
+        .bookmarks_path
+        .as_ref()
+        .map(|p| p.with_file_name("tabs.toml"));
+    if state.config.restore_tabs
+        && let Some(file) = &session_file
+        && let Err(e) = state.restore_tabs(file, explicit)
+    {
+        state.message(sel::error::describe(&e));
+    }
     // 이전 실행이 남긴 보기용 임시 디렉터리 중 죽은 프로세스의 것만 정리한다.
     sel::vfs::stage::cleanup_stale(&sel::vfs::stage::base_dir());
     let (tx, rx) = std::sync::mpsc::channel();
@@ -304,6 +320,9 @@ fn run() -> Result<Vec<String>> {
     let mut last_screen = (state.view == ViewMode::Output, state.viewer.is_some());
     loop {
         for effect in std::mem::take(&mut effects) {
+            if let Effect::OpenPager(path) | Effect::OpenEditor(path) = &effect {
+                state.add_recent_file(path)
+            }
             match effect {
                 Effect::LoadDir { panel, path, r#gen } => {
                     let p = &state.panels[panel];
@@ -378,6 +397,11 @@ fn run() -> Result<Vec<String>> {
                 Effect::ReplyJob(reply) => {
                     if let Some(j) = &job {
                         let _ = j.replies.send(reply);
+                    }
+                }
+                Effect::PauseJob(paused) => {
+                    if let Some(j) = &job {
+                        j.pause(paused)
                     }
                 }
                 Effect::CancelJob => {
@@ -540,6 +564,12 @@ fn run() -> Result<Vec<String>> {
                     sel::sftp::close_all();
                     let mut warnings: Vec<_> = state.history.finish().into_iter().collect();
                     warnings.extend(state.error_log.take_warning());
+                    if state.config.restore_tabs
+                        && let Some(file) = &session_file
+                        && let Err(e) = state.save_tabs(file)
+                    {
+                        warnings.push(sel::error::describe(&e));
+                    }
                     // 비로컬 위치에서는 마지막 로컬 위치를 기록한다.
                     let last = state.panels[state.active].cwd_file_path();
                     if let Some(file) = &cwd_file

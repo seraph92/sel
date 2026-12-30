@@ -24,6 +24,13 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
     }
     let rel_x = usize::from(col - x);
 
+    if let Dialog::Places(d) = d {
+        let rows = crate::app::Menu::page_rows(screen_h.into());
+        let y = (screen_h - rows as u16 - 3) / 2;
+        let i = usize::from(row.checked_sub(y + 2)?);
+        let idx = d.menu.first_visible(rows) + i;
+        return (i < rows && idx < d.matches().len()).then_some(DialogClick::MenuRow(idx));
+    }
     // Help / Palette 메뉴 목록 클릭
     if matches!(d, Dialog::Help(_) | Dialog::Palette(_)) {
         let rows = crate::app::Menu::page_rows(screen_h.into());
@@ -129,7 +136,10 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
             let cancel = crate::i18n::pick("Esc 취소", "Esc cancel");
             (n, HitKind::TwoChoice(ok, cancel, Key::Enter, Key::Esc))
         }
-        Dialog::Progress => (4, HitKind::Single(Key::Esc)),
+        Dialog::Progress => (
+            4 + usize::from(state.transfers.transferable) + state.transfers.queue.len().min(4),
+            HitKind::Single(Key::Esc),
+        ),
         Dialog::Error { lines, waiting, .. } => {
             if *waiting {
                 let labels = [
@@ -273,6 +283,12 @@ enum HitKind {
     WrappedButtons(Vec<String>, usize),
 }
 pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
+    if let Dialog::Tool(tool) = d {
+        return tool.draw(f, state);
+    }
+    if let Dialog::Places(d) = d {
+        return places(f, d, state);
+    }
     if let Dialog::Find(d) = d {
         return super::find::draw(f, d, &state.theme);
     }
@@ -471,13 +487,60 @@ fn job(f: &mut Frame, d: &Dialog, state: &AppState) {
                 j.bytes,
                 state.now.saturating_sub(j.started).as_secs()
             ));
+            if state.transfers.transferable {
+                let secs = state.now.saturating_sub(j.started).as_secs().max(1);
+                let speed = j.copied / secs;
+                let eta = j
+                    .bytes
+                    .saturating_sub(j.copied)
+                    .checked_div(speed)
+                    .map(|v| format!("{v}s"))
+                    .unwrap_or_else(|| "—".into());
+                rows.push(format!("{speed} B/s · ETA {eta}"));
+            }
             let filled = (j.copied.saturating_mul(30) / j.bytes.max(1)).min(30) as usize;
             rows.push(format!(
                 "[{}{}]",
                 "#".repeat(filled),
                 "-".repeat(30 - filled)
             ));
-            rows.push(crate::i18n::pick("Esc 또는 Ctrl+C 취소", "Esc or Ctrl+C to cancel").into());
+            for (idx, (spec, vfs)) in state
+                .transfers
+                .queue
+                .iter()
+                .enumerate()
+                .skip(state.transfers.selected.saturating_sub(3))
+                .take(4)
+            {
+                if let Some(path) = &spec.dest {
+                    let label = vfs.dst.label(path);
+                    rows.push(format!(
+                        "{}{} · {} → {label}",
+                        if idx == state.transfers.selected {
+                            ">"
+                        } else {
+                            " "
+                        },
+                        idx + 1,
+                        spec.sources.len()
+                    ));
+                }
+            }
+            rows.push(if state.transfers.transferable {
+                crate::localized!(
+                    format,
+                    "B 배경 P {} Esc 취소 ± 순서 Del 제외 · {}",
+                    "B bg P {} Esc cancel +/- order Del drop · {}",
+                    if state.transfers.paused {
+                        crate::i18n::pick("재개", "resume")
+                    } else {
+                        crate::i18n::pick("정지", "pause")
+                    },
+                    state.transfers.queue.len()
+                )
+            } else {
+                crate::i18n::pick("Esc 또는 Ctrl+C 취소", "Esc or Ctrl+C to cancel").into()
+            });
             crate::i18n::pick("작업 중", "Working")
         }
         Dialog::Conflict { lines, selected } => {
@@ -808,5 +871,50 @@ fn theme_row(
             _ => pick(" Esc    취소하고 돌아가기", " Esc    Cancel and go back"),
         };
         put(f, x, y, w, line, t.dialog)
+    }
+}
+
+fn places(f: &mut Frame, d: &crate::app::places::Places, s: &AppState) {
+    let r = f.area();
+    let w = (r.width - 4).min(60);
+    let rows = crate::app::Menu::page_rows(r.height.into());
+    let x = (r.width - w) / 2;
+    let y = (r.height - rows as u16 - 3) / 2;
+    let t = &s.theme;
+    let m = &d.menu;
+    let indices = d.matches();
+    let first = m.first_visible(rows);
+    for i in 0..rows + 3 {
+        let at = y + i as u16;
+        for col in [x - 1, x + w - 1] {
+            let cell = &mut f.buffer_mut()[(col, at)];
+            if display_width(cell.symbol()) == 2 {
+                cell.reset()
+            }
+        }
+        put(f, x, at, w, "", t.dialog);
+        match i {
+            0 => put(f, x, at, w, d.action.label(), t.dialog_title),
+            1 => cmdline::input(f, x + 1, at, w - 2, &m.query, t.dialog),
+            _ if i == rows + 2 => put(f, x, at, w, d.hint(), t.dialog_title),
+            _ => {
+                let idx = first + i - 2;
+                if let Some(&j) = indices.get(idx) {
+                    let path = sanitize_display(&d.items[j].to_string_lossy());
+                    put(
+                        f,
+                        x,
+                        at,
+                        w,
+                        &truncate_start(&path, w.into(), ellipsis()),
+                        if idx == m.selected {
+                            t.dialog_selected
+                        } else {
+                            t.dialog
+                        },
+                    )
+                }
+            }
+        }
     }
 }

@@ -494,7 +494,7 @@ pub fn fetch_releases() -> Result<Vec<ReleaseInfo>> {
 }
 
 /// SHA-256 체크섬을 `sha256sum` 또는 `shasum -a 256`으로 계산한다.
-fn compute_sha256(file: &Path) -> Result<String> {
+pub(crate) fn compute_sha256(file: &Path) -> Result<String> {
     #[cfg(unix)]
     let path_str = file.to_str().context(crate::i18n::pick(
         "임시 경로가 유효한 UTF-8이 아닙니다",

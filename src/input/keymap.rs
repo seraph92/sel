@@ -225,7 +225,7 @@ fn distance(a: &str, b: &str) -> usize {
     }
     costs.last().copied().unwrap_or_default()
 }
-fn binding(raw: &str, value: &str) -> Result<(KeyChord, Option<Action>), String> {
+pub(crate) fn binding(raw: &str, value: &str) -> Result<(KeyChord, Option<Action>), String> {
     let key: KeyChord = raw
         .parse()
         .map_err(|_| crate::i18n::pick("잘못된 키", "Invalid key"))?;

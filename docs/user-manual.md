@@ -284,3 +284,69 @@ interactive = false
 
 - **`Ctrl+]`** switches to a persistent interactive shell (PTY) using the normal terminal screen. Press `Ctrl+]` again to return to the panels with automatic cwd sync on Linux.
 - **`Ctrl+\`** opens a read-only **Screen Peek** overlay showing the live subshell screen without leaving the panels. Press any key to close, or `Ctrl+]` to switch into the subshell.
+
+## Quick View
+
+Press Alt+V (classic, mac, remote) or choose Quick View in the palette to preview the selection in the opposite panel. Press it again to restore the panel. Tab switches sides. Copy and move still target the underlying directory, so check the destination in the dialog.
+
+Preview reads up to 64 KiB of regular files, including SFTP and files inside open archives. It uses the viewer’s encoding and syntax settings, shows binary data in hex and lists directory contents. Links and special files are skipped. Use F3 for the full viewer.
+
+## Directory history, bookmarks and error logs
+
+- Alt+Left and Alt+Right revisit up to 100 locations per panel. Changing filesystems resets that panel’s history.
+- Alt+B opens local bookmarks. Insert adds the current folder. Type to filter, Enter to open, or Delete to remove a bookmark. Alt+B inside Connect still manages SFTP bookmarks.
+- In remote-win and remote-mac, use Esc 9 and search for the action.
+- Choose View logs from the palette, select a day from the last seven days and press Enter. Search with / in the viewer.
+
+## Tabs and bulk rename
+
+- Alt+N opens a new tab at the current location. Alt+J and Alt+K cycle forward and back. Alt+W closes a tab. The same actions are in the palette.
+- Set `restore_tabs = true` under [general] to save local paths on normal exit. Remote and archive tabs return to their last local directory. Explicit startup paths take priority.
+- Mark regular local files with Insert and choose Bulk rename. Ctrl+U clears the pattern. Use `{name}`, `{upper}`, `{lower}` for the stem, `{ext}` for the extension and `{n}` or `{003}` for numbering. Review the preview and press Enter twice. Existing targets and filesystems without hard links are rejected.
+
+## Background transfers and SSH aliases
+
+Press B during a copy or move to browse and queue more transfers. Alt+T or Transfers in the palette reopens progress with speed and queue length. Errors offer retry. Confirming cancellation also clears queued requests. Quit again after the transfer stops.
+
+Connect lists explicit Host aliases from the configured SSH file or ~/.ssh/config with an [SSH] prefix. Patterns and included files are skipped when listing. OpenSSH resolves options when connecting, including for manually entered aliases.
+
+## Comparison and selective sync
+
+Compare directories and sync uses the active panel as source. Shared folders are compared recursively. Equal-sized files are compared byte by byte, which may read both SFTP files in full. Esc cancels. The symbols +, -, ≠, = and ! indicate source only, destination only, changed, identical and unsupported or mismatched types.
+
+Use Insert or Space to copy missing entries to the side that lacks them or changed entries from active A to B. R reverses a changed entry. A selects all missing entries. N adds changed files with a strictly newer modification time in either direction. C clears the selection. Selecting a source-only directory includes its entire tree, including hidden entries. Enter reviews the direction and count. Existing files trigger conflict handling and destination-only entries are never deleted. File diff compares the two files under the cursors (up to 2 MiB each) and shows differing lines with a 16-line lookahead and a 50,000-line display limit.
+
+## Git and disk usage
+
+Search for Git in the palette to inspect the current branch and file status, unstaged or staged changes, or the latest 100 commits. This requires a local repository and Git on PATH. Each report displays up to 4 MiB or 50,000 lines.
+
+Disk usage sorts the current directory by logical size. Hidden files are included, links and special files are skipped, and hard links count once per path. Totals may differ from allocated space. Remote analysis traverses subdirectories. Press Esc to cancel.
+
+Use arrow keys, PgUp, PgDn, Home and End in reports. Left and right scroll long rows. Quick View can also show the root of a supported local archive using the archive index limits instead of the regular 64 KiB content preview.
+
+## Additional palette tools
+
+Press Esc 9 in any profile and search for the action identifier below. F9 also works in classic.
+
+| Action | Usage |
+|---|---|
+| `cycle_layout`, `size_unit` | Cycle through side by side, stacked and single panels. Cycle the active panel between automatic, B, KiB, MiB and GiB. |
+| `duplicate_tab`, `reopen_tab` | Duplicate the location and marks or reopen the last ten closed tabs per panel during this session. |
+| `complete_path` | Complete the last whitespace-delimited local path before the command cursor. Press Alt+I in classic, mac or remote, select a candidate and press Enter. |
+| `edit_keys` | Navigate actions with arrows or PgUp/PgDn. Type a chord such as `alt+g` and press Enter to replace its binding in [keys]. Fixed keys are protected. |
+| `recent_files` | Search the last 100 local view or edit paths. Enter opens the viewer, F4 edits and Del forgets a path. |
+| `copy_name`, `copy_path`, `copy_relative` | Copy one entry per line. Relative paths use the sel process working directory. Non-local entries use filenames for relative paths. Requires wl-copy, xclip or xsel on Linux, pbcopy on macOS or PowerShell on Windows. |
+| `checksum` | Display SHA-256 for regular local files using sha256sum, shasum or PowerShell. |
+| `create_zip`, `create_tar` | Choose local entries, enter an output filename and confirm with Enter twice. Requires hard links. Existing targets, links and special files are rejected. |
+| `trash`, `restore_trash` | Press Enter twice to move to sel's private trash or restore to the original location on the same filesystem. Existing paths block restoration. F8 still permanently deletes. |
+| `activity`, `error_search` | Filter seven days of file operations or errors, up to 4 MiB per day and 10,000 lines total. Ctrl+Y copies the selected row. Ctrl+R on an SFTP connection error fills the Connect dialog. Check the host and press Enter to reconnect. |
+| `git_panel`, `git_stage`, `git_unstage` | Toggle a snapshot of branch and file status in a local panel. Toggle off and on to refresh. Press Enter twice to confirm staging or unstaging the selected paths, including descendants of selected directories. |
+| `file_diff` | View changed lines side by side with the active file on the left. |
+
+Press P during copy or move to pause at the next operation boundary or resume. Select queued transfers with Up/Down. Use + and - to move a request earlier or later and Del to drop it from the queue.
+
+Bulk rename accepts `{date}` (YYYY-MM-DD), `{time}` (HHMMSS) and `replace:old=>new`. For Python 3 regex replacement, `re:(\d+)=>[\1]` wraps numbers in brackets. Press Enter to review and again to apply the reviewed names.
+
+Quick View uses Python 3 and Pillow for terminal thumbnails of the first frame of local PNG, JPEG, GIF, BMP and WebP files. Limits are 16 MiB, 32 megapixels and six seconds. Archive previews require the same format-specific tools as archive browsing.
+
+Trash, recent file paths and file activity are stored in trash, recent_files.toml and activity under XDG_STATE_HOME/sel or ~/.local/state/sel. Trash is retained until restored or manually cleared.

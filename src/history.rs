@@ -68,9 +68,13 @@ fn append(path: &Path, line: &str) -> io::Result<()> {
     file.write_all(format!("{line}\n").as_bytes())
 }
 /// 같은 디렉터리의 임시 파일에 쓴 뒤 rename으로 교체한다.
-fn rewrite(path: &Path, lines: &[String]) -> io::Result<()> {
+pub(crate) fn rewrite(path: &Path, lines: &[String]) -> io::Result<()> {
     ensure_dir(path)?;
-    let tmp = path.with_file_name(format!("history.tmp.{}", std::process::id()));
+    let tmp = path.with_file_name(format!(
+        "{}.tmp.{}",
+        path.file_name().unwrap_or_default().to_string_lossy(),
+        std::process::id()
+    ));
     let _ = fs::remove_file(&tmp);
     let result = (|| {
         let mut file = crate::fs::platform::private_file()

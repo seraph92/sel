@@ -25,6 +25,23 @@ pub fn default_dir(state: Option<&Path>, home: Option<&Path>) -> Option<PathBuf>
 }
 
 impl ErrorLog {
+    pub(crate) fn recent_files(&self) -> io::Result<Vec<PathBuf>> {
+        let mut paths = vec![];
+        if let Some(dir) = &self.directory {
+            let today = Local::now().date_naive();
+            for days in 0..7 {
+                let date = today - chrono::Days::new(days);
+                let path = dir.join(format!("error-{date}.log"));
+                match path.symlink_metadata() {
+                    Ok(meta) if meta.is_file() => paths.push(path),
+                    Ok(_) => (),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        Ok(paths)
+    }
     pub fn new(directory: Option<PathBuf>) -> Self {
         let mut log = Self {
             directory,

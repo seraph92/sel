@@ -10,6 +10,7 @@ const MAX_RECENT_HOSTS: usize = 20;
 pub enum ConnectEntry {
     Bookmark(usize),
     Recent(String),
+    Alias(String),
 }
 
 #[derive(Default)]
@@ -234,7 +235,7 @@ impl AppState {
     }
     fn add_bookmark_from_dialog(&mut self, q: &str, chosen: Option<ConnectEntry>, picked: bool) {
         let input = Target::parse(q.trim());
-        let target = if let Some(ConnectEntry::Recent(host)) = &chosen
+        let target = if let Some(ConnectEntry::Recent(host) | ConnectEntry::Alias(host)) = &chosen
             && (picked || input.is_err())
         {
             Target::parse(host)
@@ -362,6 +363,16 @@ impl AppState {
         self.message(error.into());
     }
     pub(super) fn open_connect(&mut self) {
+        let path = self
+            .config
+            .remote
+            .ssh_config
+            .clone()
+            .or_else(|| self.home.as_ref().map(|p| p.join(".ssh/config")));
+        self.ssh_aliases = path
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|s| ssh_aliases(&s))
+            .unwrap_or_default();
         self.dialog = Some(Dialog::Connect(ConnectMenu::default()))
     }
     /// 질의(초성/부분 일치)에 맞는 즐겨찾기의 `config.bookmarks` 인덱스.
@@ -396,6 +407,14 @@ impl AppState {
         for host in &self.recent_hosts {
             if !bookmark_targets.contains(host) && matcher.is_match(host) {
                 out.push(ConnectEntry::Recent(host.clone()));
+            }
+        }
+        for host in &self.ssh_aliases {
+            if !bookmark_targets.contains(host)
+                && !self.recent_hosts.contains(host)
+                && matcher.is_match(host)
+            {
+                out.push(ConnectEntry::Alias(host.clone()))
             }
         }
         out
@@ -501,6 +520,7 @@ impl AppState {
             }
             Key::Delete if menu.picked || menu.query.text.is_empty() => {
                 match list.get(menu.selected).cloned() {
+                    Some(ConnectEntry::Alias(_)) => (),
                     Some(ConnectEntry::Recent(host)) => {
                         self.remove_recent_host(&host);
                     }
@@ -527,7 +547,7 @@ impl AppState {
                                 identity: b.identity.clone(),
                             })
                         }
-                        ConnectEntry::Recent(host) => {
+                        ConnectEntry::Recent(host) | ConnectEntry::Alias(host) => {
                             Target::parse(host).map(|target| ConnectSpec {
                                 target,
                                 identity: None,
@@ -580,6 +600,20 @@ impl AppState {
         }
         let id = active.vfs.id;
         self.queued.push(Effect::Disconnect { id });
+        for tab in self
+            .tabs
+            .iter_mut()
+            .flat_map(|t| t.inactive.iter_mut().chain(&mut t.closed))
+        {
+            if tab.vfs.id == id {
+                tab.set_location(Location {
+                    vfs: VfsRef::local(),
+                    path: tab.last_local.clone(),
+                });
+                tab.previous_vfs = None;
+                tab.previous = None;
+            }
+        }
         for i in 0..2 {
             let p = &mut self.panels[i];
             if p.vfs.id == id || p.pending_vfs.id == id {
@@ -601,4 +635,44 @@ impl AppState {
         }
         self.message(crate::i18n::pick("연결을 끊었습니다", "Disconnected").into());
     }
+}
+
+fn ssh_aliases(raw: &str) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for line in raw.lines() {
+        let mut fields = line
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split([' ', '\t', '='])
+            .filter(|v| !v.is_empty());
+        if !fields
+            .next()
+            .is_some_and(|v| v.eq_ignore_ascii_case("host"))
+        {
+            continue;
+        }
+        for token in fields {
+            let alias = token.trim_matches('"');
+            if Target::parse(alias).is_ok_and(|target| {
+                target.host == alias
+                    && target.port.is_none()
+                    && target.user.is_none()
+                    && target.path.is_none()
+            }) {
+                out.insert(alias.to_owned());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+#[test]
+fn ssh_aliases_ignore_patterns_and_options() {
+    assert_eq!(
+        ssh_aliases(
+            "Host dev prod !test *\n HostName server\n HOST=dev\nHost *.test \"db\" # comment\n"
+        ),
+        ["db", "dev", "prod"]
+    );
 }
