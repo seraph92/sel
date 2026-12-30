@@ -7,25 +7,18 @@ Linux, macOS, Windows x64 터미널에서 키보드와 마우스로 두 디렉�
 
 ![sel 스크린샷](docs/assets/screenshot.png)
 
-## 주요 기능
+## 주요 기능 (v1.0.0)
 
-- **탐색과 작업 관리** — Alt+V 미리보기, 패널별 탭과 이동 기록, 로컬 즐겨찾기, 일괄 이름 변경과 백그라운드 전송 대기열
-- **비교와 분석** — 팔레트에서 폴더 비교와 선택 복사, 파일 차이 보기, Git 상태와 변경 내역, 디스크 사용량, 오류 로그를 실행합니다. [사용 안내](docs/user-manual.ko.md)
-- **추가 도구** — Esc 9에서 휴지통, ZIP·TAR 생성, SHA-256, 단축키 설정, 화면 배치, Git 스테이징, 작업 이력을 검색하세요. F8은 영구 삭제입니다. 정규식 치환은 Python 3, 이미지 미리보기는 Pillow가 필요합니다.
-- **듀얼 페인 탐색 & 마우스 지원**: 클릭·더블클릭 진입, 우클릭 선택(마크), 휠 스크롤, 하단 기능키 바 및 대화상자 버튼 클릭 지원.
-- **내장 뷰어 & 테마**: 인코딩 감지·구문 강조·검색을 지원하는 내장 뷰어와 프리셋/사용자 테마(`NO_COLOR`·`TERM=dumb` 자동 대응).
+- **듀얼 페인 탐색 · 탭 · 마우스**: 패널별 탭(`Alt+N`/`W`/`J`/`K`, 복제·닫은 탭 복원, `restore_tabs`), 디렉터리 이동 기록(`Alt+←`/`→`), 로컬 즐겨찾기(`Alt+B`), 경로 자동완성(`Alt+I`), 화면 배치 전환(좌우·상하·단일), 크기 단위 전환 및 전체 마우스 지원(클릭·더블클릭·우클릭 마크·휠 스크롤·하단 바·대화상자 버튼).
+- **미리보기 · 내장 뷰어 · 테마**: 반대 패널 미리보기(`Alt+V`, SFTP·압축 루트·16진수·이미지 미리보기 — Python 3 + Pillow 필요), 인코딩 감지·구문 강조·검색을 지원하는 내장 뷰어(`F3`), 프리셋/사용자 테마(`NO_COLOR`·`TERM=dumb` 자동 대응).
+- **파일 작업 & 안전 도구**: 복사·이동·이름 변경·새폴더·영구 삭제(`F8`), **휴지통 이동·복원**, **일괄 이름 변경**(템플릿·`replace:`·Python 3 `re:` 정규식, 미리보기 후 적용), **ZIP/TAR 생성**, **SHA-256 체크섬**, 클립보드 복사(이름/절대경로/상대경로), 최근 파일 목록.
 - **압축 파일 탐색**: `.zip`, `.jar`, `.tar`, `.tar.gz`/`.tgz`, `.tar.bz2`, `.tar.xz`, `.tar.zst`, `.7z`, `.rar` 읽기 전용 탐색 및 안전한 해제 (한글 CP949 이름 자동 복원).
-- **원격 SFTP**: 시스템 OpenSSH(`ssh`) 기반. 연결 대화상자(`Alt+C`)에서 **즐겨찾기(`Alt+B` 추가 · `Alt+R` 이름 변경 · `Del` 삭제)**와 **성공한 최근 접속 목록**을 바로 관리·재연결.
-- **빠른 필터 & 재귀 검색**: 부분 문자열, 한글 초성, 글롭(`*.rs`), 부정(`!`) 질의로 즉시 필터링 및 취소 가능한 재귀 검색.
-- **명령 실행 & 서브셸**: 선택한 항목 이름을 셸 안전 형식으로 명령줄에 넣기(`Alt+Enter`/`Ctrl+_`), ANSI 색 출력 화면(`Enter`/`Esc`/`Ctrl+O` 복귀), 히스토리, 진짜 PTY 서브셸(`Ctrl+]`) 및 화면 오버레이(`Ctrl+\`).
-- **5개 키 프로파일 & 한/영 UI**: `classic`, `mac`, `remote`, `remote-mac`, `remote-win` 및 실행 중 프로파일·언어 전환 지원.
-- **자체 업데이트 & 롤백**: `sel update` 명령과 시작 시 비동기 새 버전 확인 모달(SHA-256 검증 + `exec()` 즉시 재시작).
+- **원격 SFTP & 전송 대기열**: 시스템 OpenSSH(`ssh`) 기반, RTT 자동 전송 창 최적화(`2`/`4`/`8 MiB`), `~/.ssh/config` 별칭 표시, 연결 화면 즐겨찾기(`Alt+B` 추가 · `Alt+R` 이름 변경 · `Del` 삭제) 및 성공한 최근 접속 목록, **백그라운드 전송 대기열**(`B` 백그라운드 · `Alt+T` 열기 · `P` 일시 정지/재개 · `+`/`-` 순서 변경 · `Del` 제외), 오류 검색 및 재연결(`Ctrl+R`).
+- **폴더 비교 · 동기화 · Git · 디스크 분석**: 재귀 폴더 비교 및 양방향 선택 복사, 좌우 파일 차이 보기(최대 2 MiB), Git 브랜치·상태·diff·스테이징·커밋 이력·패널 배지, 논리적 디스크 사용량 분석(로컬·원격).
+- **검색 · 명령 실행 · 서브셸**: 부분 문자열·한글 초성·글롭(`*.rs`)·부정(`!`) 빠른 필터 및 재귀 검색; 선택한 항목 이름을 명령줄에 넣기(`Alt+Enter`/`Ctrl+_`), ANSI 색 출력 화면(`Enter`/`Esc`/`Ctrl+O` 복귀), 히스토리, 진짜 PTY 서브셸(`Ctrl+]`) 및 화면 오버레이(`Ctrl+\`, Unix 전용).
+- **5개 키 프로파일 · 한/영 UI · 자체 업데이트**: `classic`, `mac`, `remote`, `remote-mac`, `remote-win`, 실행 중 단축키 편집(`edit_keys`) 및 프로파일/언어 전환, `sel update`(SHA-256 검증·롤백·`exec()` 재시작).
 
 ## 빠른 설치
-
-### Windows x64
-
-Windows용 ZIP을 풀고 Windows Terminal의 PowerShell에서 `.\sel.exe`를 실행합니다. [GitHub 릴리스](https://github.com/seraph92/sel/releases)의 Windows 배포 파일은 이름이 `x86_64-pc-windows-msvc.zip`으로 끝납니다. Windows에서 직접 빌드하거나 명령 셸과 SFTP의 차이를 확인하려면 [Windows 사용 안내](docs/windows.md)를 참고하세요.
 
 ### Linux와 macOS
 
@@ -38,13 +31,17 @@ curl -fsSL https://raw.githubusercontent.com/seraph92/sel/main/install.sh | bash
 - `root`이거나 `/usr/local/bin`에 쓰기 권한(`sudo` 포함)이 있으면 `/usr/local/bin`, 일반 사용자는 `~/.local/bin`에 설치하고 `~/.profile`에 `PATH`를 자동 추가합니다.
 - 로컬 클론 내부에서 `./install.sh`를 실행하면 `cargo build --release --locked`로 소스 빌드합니다.
 
+### Windows x64
+
+[GitHub 릴리스](https://github.com/seraph92/sel/releases)에서 `x86_64-pc-windows-msvc.zip`을 받아 압축을 풀고, Windows Terminal의 PowerShell에서 `.\sel.exe`를 실행합니다. 명령 셸(`cmd.exe`), SFTP 인증 차이, 직접 빌드 방법은 [Windows 사용 안내](docs/windows.md)를 참고하세요.
+
 ## 자체 업데이트 및 버전 교체
 
 ```sh
 sel update            # 최신 릴리즈 확인 후 업데이트
 sel update --check    # 업데이트 가능 여부만 확인
 sel update --list     # GitHub 릴리즈 목록 출력 (-l)
-sel update v0.2.0     # 특정 버전으로 교체 및 롤백
+sel update v1.0.0     # 특정 버전으로 교체 및 롤백
 sel update --force    # 동일 버전이어도 강제 재설치
 ```
 
@@ -138,6 +135,6 @@ cargo build --release --locked
 
 ## 문서
 
-- **[사용자 매뉴얼 (한국어)](docs/user-manual.ko.md)** — 전체 옵션, 설정 파일, 압축, SFTP, 서브셸, 마우스 조작 상세 안내.
+- **[사용자 매뉴얼 (한국어)](docs/user-manual.ko.md)** — 전체 v1.0.0 기능, 옵션, 설정, 단축키, 확장 도구 상세 안내.
 - **[User Manual (English)](docs/user-manual.md)** — Full English reference manual.
-- **[English README](README.md)**
+- **[v1.0.0 릴리즈 노트](docs/releases/v1.0.0.md)** · **[Windows 사용 안내](docs/windows.md)** · **[English README](README.md)**

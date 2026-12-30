@@ -1,8 +1,8 @@
-# sel 사용자 매뉴얼
+# sel 사용자 매뉴얼 (v1.0.0)
 
-[English](user-manual.md) | [한국어](user-manual.ko.md) · [README로 돌아가기](../README.ko.md)
+[English](user-manual.md) | [한국어](user-manual.ko.md) · [README로 돌아가기](../README.ko.md) · [Windows 안내](windows.md) · [릴리즈 노트](releases/v1.0.0.md)
 
-**sel — Shell Explorer & Launcher**의 모든 기능, 단축키, 설정 방법과 활용 팁을 정리한 매뉴얼입니다.
+**sel — Shell Explorer & Launcher**(`v1.0.0`)의 모든 기능, 단축키, 설정 방법과 활용 팁을 정리한 매뉴얼입니다.
 
 ## 목차
 
@@ -17,12 +17,19 @@
 9. [압축 파일 탐색](#압축-파일-탐색)
 10. [원격 SFTP (즐겨찾기 · 최근 접속)](#원격-sftp-즐겨찾기--최근-접속)
 11. [서브셸 및 화면 오버레이](#서브셸-및-화면-오버레이)
+12. [미리보기](#미리보기)
+13. [이동 기록과 로컬 즐겨찾기](#이동-기록과-로컬-즐겨찾기)
+14. [탭 및 일괄 이름 변경](#탭-및-일괄-이름-변경)
+15. [백그라운드 전송과 SSH 설정](#백그라운드-전송과-ssh-설정)
+16. [폴더 비교와 선택 동기화](#폴더-비교와-선택-동기화)
+17. [Git과 디스크 사용량](#git과-디스크-사용량)
+18. [확장 도구 사용법](#확장-도구-사용법)
 
 ---
 
 ## 설치 및 업데이트
 
-### 원격 한 줄 설치 (권장)
+### 원격 한 줄 설치 (Linux · macOS)
 
 Rust나 빌드 도구 없이 GitHub Releases에서 현재 OS/아키텍처(`Linux x86_64/aarch64`, `macOS arm64/x86_64`) 바이너리를 받아 SHA-256 검증 후 설치합니다.
 
@@ -35,13 +42,17 @@ curl -fsSL https://raw.githubusercontent.com/seraph92/sel/main/install.sh | bash
 - 로컬 클론 내부에서 `./install.sh`를 실행하면 `cargo build --release --locked`로 소스 빌드합니다.
 - 인자(`./install.sh /원하는/경로`)나 `SEL_INSTALL_DIR` 환경변수로 설치 경로를 지정할 수 있습니다.
 
+### Windows x64
+
+[GitHub 릴리스](https://github.com/seraph92/sel/releases)에서 `x86_64-pc-windows-msvc.zip`을 받아 압축을 풀고 Windows Terminal의 PowerShell에서 `.\sel.exe`를 실행합니다. 명령 셸(`cmd.exe`), 드라이브 전환, 기본 편집기(메모장), SFTP 인증 차이, 자체 업데이트 안내는 [Windows 사용 안내](windows.md)를 참고하세요.
+
 ### 자체 업데이트 및 롤백
 
 ```sh
 sel update            # 최신 릴리즈 확인 후 업데이트
 sel update --check    # 업데이트 가능 여부만 확인
 sel update --list     # GitHub에 게시된 릴리즈 버전 목록 출력 (-l)
-sel update v0.2.0     # 특정 과거/지정 버전으로 교체 및 롤백
+sel update v1.0.0     # 특정 과거/지정 버전으로 교체 및 롤백
 sel update --force    # 동일 버전이어도 강제 재설치
 ```
 
@@ -139,6 +150,7 @@ keys = "classic"              # classic | mac | remote | remote-win | remote-mac
 language = "ko"               # ko | en
 theme = "default"             # default | mono | light | 프리셋 또는 [theme.이름]
 ambiguous_wide = false
+restore_tabs = false          # true: 정상 종료 시 로컬 탭을 다음 실행에 복원
 
 [keys]                        # 프로파일 위 덮어쓰기: "키" = "액션" | "none"
 "ctrl+enter" = "insert_name"
@@ -248,6 +260,18 @@ sel() {
 ## 원격 SFTP (즐겨찾기 · 최근 접속)
 
 시스템 OpenSSH(`ssh`)를 사용하며 `~/.ssh/config`, 에이전트, `known_hosts`를 그대로 재사용합니다.
+
+### 자동 전송 창 최적화
+
+`read_chunk_kib`와 `inflight`가 기본값(`32` KiB, `8`)일 때 `sel`은 SFTP `FXP_INIT`/`FXP_VERSION` 핸드셰이크에서 기준 RTT를 측정하고 안전한 `128 KiB` 청크로 전송 창을 자동 확장합니다.
+
+| 측정 RTT | 환경 예시 | 청크 크기 | 동시 요청 (`inflight`) | 전송 창 |
+|---|---|---|---|---|
+| `< 5 ms` | localhost / LAN | `128 KiB` | `16` | `2 MiB` |
+| `5 ~ 40 ms` | 근거리 WAN | `128 KiB` | `32` | `4 MiB` |
+| `>= 40 ms` | 고지연 WAN | `128 KiB` | `64` | `8 MiB` |
+
+`config.toml`에서 `read_chunk_kib`(`4..=128`)나 `inflight`(`1..=32`)를 직접 지정하면 해당 값을 우선합니다.
 
 ### 연결 열기 / 끊기
 

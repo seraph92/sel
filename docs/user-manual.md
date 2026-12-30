@@ -1,8 +1,8 @@
-# sel User Manual
+# sel User Manual (v1.0.0)
 
-[English](user-manual.md) | [한국어](user-manual.ko.md) · [Back to README](../README.md)
+[English](user-manual.md) | [한국어](user-manual.ko.md) · [Back to README](../README.md) · [Windows Guide (KO)](windows.md) · [Release Notes](releases/v1.0.0.md)
 
-This manual covers all features, shortcuts, configuration options, and workflows of **sel — Shell Explorer & Launcher**.
+This manual covers all features, shortcuts, configuration options, and workflows of **sel — Shell Explorer & Launcher** (`v1.0.0`).
 
 ## Table of Contents
 
@@ -17,12 +17,19 @@ This manual covers all features, shortcuts, configuration options, and workflows
 9. [Archives](#archives)
 10. [Remote SFTP (Bookmarks & Recent Hosts)](#remote-sftp-bookmarks--recent-hosts)
 11. [Subshell & Screen Peek](#subshell--screen-peek)
+12. [Quick View](#quick-view)
+13. [Directory history, bookmarks and error logs](#directory-history-bookmarks-and-error-logs)
+14. [Tabs and bulk rename](#tabs-and-bulk-rename)
+15. [Background transfers and SSH aliases](#background-transfers-and-ssh-aliases)
+16. [Comparison and selective sync](#comparison-and-selective-sync)
+17. [Git and disk usage](#git-and-disk-usage)
+18. [Additional palette tools](#additional-palette-tools)
 
 ---
 
 ## Installation & Updates
 
-### One-line Remote Install (Recommended)
+### One-line Remote Install (Linux & macOS)
 
 Installs the latest prebuilt binary from GitHub Releases and verifies its SHA-256 checksum (supports Linux `x86_64`/`aarch64` and macOS `arm64`/`x86_64`).
 
@@ -35,13 +42,17 @@ curl -fsSL https://raw.githubusercontent.com/seraph92/sel/main/install.sh | bash
 - Running `./install.sh` inside a local clone builds from source via `cargo build --release --locked`.
 - Pass a custom path as `./install.sh /path/to/dir` or set `SEL_INSTALL_DIR`.
 
+### Windows x64
+
+Download the `x86_64-pc-windows-msvc.zip` asset from [GitHub Releases](https://github.com/seraph92/sel/releases), extract it, and run `sel.exe` in Windows Terminal or PowerShell. See [docs/windows.md](windows.md) for Windows-specific behavior (`cmd.exe`, drive switching, Notepad default editor, OpenSSH key auth, and self-update).
+
 ### Self-Update & Rollback
 
 ```sh
 sel update            # Check latest release and update if newer
 sel update --check    # Only check if an update is available
 sel update --list     # List published GitHub releases (-l)
-sel update v0.2.0     # Install or roll back to a specific version
+sel update v1.0.0     # Install or roll back to a specific version
 sel update --force    # Reinstall even if already on the same version
 ```
 
@@ -140,6 +151,7 @@ keys = "classic"              # classic | mac | remote | remote-win | remote-mac
 language = "en"               # ko | en
 theme = "default"             # default | mono | light | preset or [theme.name]
 ambiguous_wide = false
+restore_tabs = false          # true: restore local panel tabs on next startup
 
 [keys]                        # Override bindings: "key" = "action" | "none"
 "ctrl+enter" = "insert_name"
@@ -249,6 +261,18 @@ Includes path-traversal protection, symlink skipping, compression-bomb limits, a
 ## Remote SFTP (Bookmarks & Recent Hosts)
 
 Requires system OpenSSH (`ssh`). Reuses `~/.ssh/config`, ssh-agent, and `known_hosts`.
+
+### Automatic Transfer Window Tuning
+
+When `read_chunk_kib` and `inflight` are left at their defaults (`32` KiB, `8`), `sel` measures the baseline RTT during the SFTP `FXP_INIT`/`FXP_VERSION` handshake and automatically scales the pipelined transfer window using safe `128 KiB` chunks:
+
+| Measured RTT | Environment | Chunk | In-flight | Window |
+|---|---|---|---|---|
+| `< 5 ms` | localhost / LAN | `128 KiB` | `16` | `2 MiB` |
+| `5–40 ms` | Regional WAN | `128 KiB` | `32` | `4 MiB` |
+| `>= 40 ms` | High-latency WAN | `128 KiB` | `64` | `8 MiB` |
+
+Explicit values in `config.toml` (`read_chunk_kib` `4..=128`, `inflight` `1..=32`) always take precedence.
 
 ### Opening the Connect Dialog
 
