@@ -1,4 +1,4 @@
-name: Windows
+name: Native checks
 
 on:
   push:
@@ -25,3 +25,10 @@ jobs:
         with:
           name: sel-windows-x64
           path: target/release/sel.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --lib --test viewer --test theme_picker --test update --test readme

@@ -37,10 +37,18 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
+      - name: Verify Unix build
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(target/${{ matrix.target }}/release/sel --version)" = "sel ${GITHUB_REF_NAME#v}"
+          cargo test --release --locked --target ${{ matrix.target }} --lib --test viewer --test theme_picker --test update --test readme
+
       - name: Verify Windows build
         if: runner.os == 'Windows'
         run: |
-          cargo test --locked --target ${{ matrix.target }} --lib --test windows --test viewer --test theme_picker --test update
+          cargo test --release --locked --target ${{ matrix.target }} --lib --test windows --test viewer --test theme_picker --test update
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = & "target/${{ matrix.target }}/release/sel.exe" --version
           if ($version -ne "sel $($env:GITHUB_REF_NAME.TrimStart('v'))") { throw "Version mismatch" }
