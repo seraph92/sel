@@ -262,6 +262,7 @@ impl AppState {
         let id = self.sequence;
         self.output.begin_command(cmd);
         self.view = ViewMode::Output;
+        self.last_interactive = false;
         self.running = Some(RunningCmd {
             id,
             quitting: false,

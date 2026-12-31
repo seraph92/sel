@@ -501,6 +501,18 @@ fn run() -> Result<Vec<String>> {
                         effects.extend(update(&mut state, AppEvent::Input(event)))
                     }
                 }
+                Effect::PeekOutput => {
+                    if let Err(e) = interactive::peek_screen() {
+                        state.message(sel::error::describe(&e));
+                    }
+                    terminal = screen()?;
+                    let size = terminal.size()?;
+                    effects.extend(update(
+                        &mut state,
+                        AppEvent::Input(Event::Resize(size.width, size.height)),
+                    ));
+                    state.dirty = true;
+                }
                 Effect::ShellPeek => {
                     state.now = start.elapsed();
                     last_peek = Instant::now();

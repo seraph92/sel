@@ -148,6 +148,8 @@ pub enum Effect {
     Subshell,
     /// 서브셸 화면 복제본을 요청한다(`ShellScreen` 이벤트로 돌아온다).
     ShellPeek,
+    /// 방금 실행한 대화형 명령의 일반 터미널 화면을 다시 본다(`Ctrl+O`).
+    PeekOutput,
     /// 새 버전을 다운로드해 교체하고 `exec()`로 재시작한다.
     ApplyUpdate(String),
     Quit,
@@ -515,6 +517,8 @@ pub struct AppState {
     pub activity: crate::error_log::ErrorLog,
     pub error_log: crate::error_log::ErrorLog,
     pub view: ViewMode,
+    /// 마지막 실행 명령이 일반 터미널(Interactive)이었는지 여부(`Ctrl+O`로 화면 다시 보기).
+    pub last_interactive: bool,
     pub output: OutputLog,
     pub running: Option<RunningCmd>,
     /// 셸은 끝났지만 출력 파이프를 계속 잡고 있는 백그라운드 명령 수.
@@ -652,6 +656,7 @@ impl AppState {
             activity: Default::default(),
             error_log: Default::default(),
             view: ViewMode::Panels,
+            last_interactive: false,
             output: Default::default(),
             running: None,
             background: 0,
@@ -750,7 +755,12 @@ impl AppState {
             }
             Disconnect if self.job.is_some() => self.show_transfers(),
             Copy | Move | Rename | Delete | MkDir => self.file_action(a),
-            ToggleOutput => self.toggle_output(),
+            ToggleOutput => {
+                if self.view == ViewMode::Panels && self.last_interactive {
+                    return Some(Effect::PeekOutput);
+                }
+                self.toggle_output()
+            }
             Enter if !self.cmdline.text.is_empty() => return self.command(),
             View | Edit => {
                 let e = p.get_entry(p.cursor)?;
@@ -1646,6 +1656,7 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
             background,
         } => effects.extend(s.cmd_done(id, status, signal, background)),
         AppEvent::InteractiveDone { label, result } => {
+            s.last_interactive = true;
             let ok = result.is_ok();
             let status = result.unwrap_or_else(|e| {
                 s.error_log.record("interactive", &e);

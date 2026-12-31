@@ -49,10 +49,39 @@ fn command(s: &mut AppState, line: &str) -> Effect {
     }
     press(s, KeyCode::Enter, M::NONE).pop().unwrap()
 }
+fn command_capture(s: &mut AppState, line: &str) -> Effect {
+    if let Some(first) = line.split_whitespace().next()
+        && !s
+            .config
+            .commands
+            .interactive_remove
+            .iter()
+            .any(|x| x == first)
+    {
+        s.config.commands.interactive_remove.push(first.to_owned());
+    }
+    command(s, line)
+}
+#[test]
+fn ctrl_o_peeks_after_interactive_command() {
+    let mut s = state();
+    update(
+        &mut s,
+        AppEvent::InteractiveDone {
+            label: "dcm".into(),
+            result: Ok("종료 코드 0".into()),
+        },
+    );
+    assert!(s.last_interactive);
+    assert!(matches!(
+        press(&mut s, KeyCode::Char('o'), M::CONTROL).as_slice(),
+        [Effect::PeekOutput]
+    ));
+}
 #[test]
 fn capture_and_toggle() {
     let mut s = state();
-    let Effect::RunCapture { id, cmdline, cwd } = command(
+    let Effect::RunCapture { id, cmdline, cwd } = command_capture(
         &mut s,
         "echo 한글; printf A; printf B >&2; printf C; exit 3",
     ) else {
@@ -87,7 +116,8 @@ fn capture_and_toggle() {
 fn cancel_group() {
     let (tx, rx) = mpsc::sync_channel(8);
     let mut s = state();
-    let Effect::RunCapture { id, cmdline, cwd } = command(&mut s, "echo ready; sleep 10") else {
+    let Effect::RunCapture { id, cmdline, cwd } = command_capture(&mut s, "echo ready; sleep 10")
+    else {
         panic!()
     };
     let token = capture::spawn(id, cmdline, cwd, (80, 20), tx);
@@ -151,7 +181,7 @@ fn cd_history_and_failure() {
 fn force_stop_and_quit_confirmation() {
     let mut s = state();
     let Effect::RunCapture { id, cmdline, cwd } =
-        command(&mut s, "trap '' INT TERM; echo ready; exec sleep 10")
+        command_capture(&mut s, "trap '' INT TERM; echo ready; exec sleep 10")
     else {
         panic!()
     };
@@ -183,7 +213,7 @@ fn force_stop_and_quit_confirmation() {
 #[test]
 fn output_scroll_and_follow() {
     let mut s = state();
-    let Effect::RunCapture { id, .. } = command(&mut s, "echo test") else {
+    let Effect::RunCapture { id, .. } = command_capture(&mut s, "echo test") else {
         panic!()
     };
     update(
@@ -220,7 +250,10 @@ fn execution_modes() {
         ));
         assert!(matches!(
             command(&mut state(), &format!("{name} -c x")),
-            Effect::RunCapture { .. }
+            Effect::RunInteractive {
+                pause_after: true,
+                ..
+            }
         ));
     }
     assert!(
@@ -258,7 +291,10 @@ fn simple_cd_only() {
     let cwd = s.panels[0].cwd.clone();
     assert!(matches!(
         command(&mut s, "cd 한글폴더 && pwd"),
-        Effect::RunCapture { .. }
+        Effect::RunInteractive {
+            pause_after: true,
+            ..
+        }
     ));
     assert_eq!(s.panels[0].cwd, cwd)
 }

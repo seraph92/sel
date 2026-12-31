@@ -123,3 +123,30 @@ pub fn run(mut command: Command, cwd: &Path, pause: bool) -> io::Result<ExitStat
     guard.restore()?;
     Ok(status)
 }
+/// 일반 터미널 화면(방금 실행한 대화형 명령의 출력)을 보여 주고 키 입력 후 패널로 복귀한다.
+pub fn peek_screen() -> io::Result<()> {
+    while event::poll(Duration::ZERO)? {
+        event::read()?;
+    }
+    execute!(
+        stdout(),
+        event::DisableMouseCapture,
+        LeaveAlternateScreen,
+        Show
+    )?;
+    let _ = loop {
+        if let event::Event::Key(k) = event::read()?
+            && k.kind != event::KeyEventKind::Release
+        {
+            break k;
+        }
+    };
+    enable_raw_mode()?;
+    execute!(
+        stdout(),
+        EnterAlternateScreen,
+        event::EnableMouseCapture,
+        Clear(ClearType::All)
+    )?;
+    Ok(())
+}
