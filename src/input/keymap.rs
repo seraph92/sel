@@ -187,6 +187,10 @@ impl Keymap {
             out.push(action.map_or(Input::Unmapped, Input::Action));
             return out;
         }
+        if prefix && !k.ctrl && !k.shift && !k.alt && matches!(k.key, Key::Char('m' | 'M')) {
+            out.push(Input::Action(OpenPalette));
+            return out;
+        }
         if pending.is_some() {
             out.push(Input::Escape)
         }

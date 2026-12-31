@@ -381,6 +381,27 @@ fn backspace_repeat_and_release() {
 }
 
 #[test]
+fn esc_m_opens_palette() {
+    for name in ["classic", "remote", "mac"] {
+        let mut s = state(name);
+        let map = &mut s.keymap;
+        assert!(
+            map.feed("esc".parse().unwrap(), Duration::ZERO, true)
+                .is_empty()
+        );
+        assert_eq!(
+            map.feed("m".parse().unwrap(), Duration::from_millis(100), true),
+            [Input::Action(OpenPalette)]
+        );
+        // alt+m 은 기존 비교 단축키를 유지한다.
+        assert_eq!(
+            map.feed("alt+m".parse().unwrap(), Duration::ZERO, true),
+            [Input::Action(CompareDirs)]
+        );
+    }
+}
+
+#[test]
 fn palette_hotkey_mode_runs_single_letter_command() {
     // 26개 영문자 단축키가 중복 없이 모두 지정되어 있는지 확인한다.
     for c in 'a'..='z' {

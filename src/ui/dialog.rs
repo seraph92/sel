@@ -375,7 +375,7 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
                 let idx = first + usize::from(i - 2);
                 if let Some(a) = list.get(idx) {
                     let badge = match a.palette_hotkey() {
-                        Some(k) if !help => format!("[{k}] "),
+                        Some(k) if !help => format!("({k}) "),
                         _ if !help => "    ".into(),
                         _ => " ".into(),
                     };
