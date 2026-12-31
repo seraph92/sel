@@ -20,6 +20,7 @@ pub struct Config {
     pub keys_profile: Option<String>,
     pub language: Option<crate::i18n::Language>,
     pub theme: Option<String>,
+    pub editor: Option<String>,
     pub ambiguous_wide: Option<bool>,
     pub restore_tabs: bool,
     pub user_keys: Vec<(String, String)>,
@@ -352,6 +353,9 @@ pub fn save_language(path: &Path, language: crate::i18n::Language) -> Result<(),
 pub fn save_theme(path: &Path, name: &str) -> Result<(), String> {
     save_general(path, "theme", name)
 }
+pub fn save_editor(path: &Path, name: &str) -> Result<(), String> {
+    save_general(path, "editor", name)
+}
 fn save_general(path: &Path, field: &str, name: &str) -> Result<(), String> {
     save_field(path, "general", field, name)
 }
@@ -630,6 +634,10 @@ fn parse(root: Table) -> Loaded {
                     .as_str()
                     .filter(|k| profile::NAMES.contains(k))
                     .map(|k| c.keys_profile = Some(k.into())),
+                ("general", "editor") => v
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|s| c.editor = Some(s.trim().to_owned())),
                 ("general", "theme") => v
                     .as_str()
                     .filter(|s| !s.is_empty())

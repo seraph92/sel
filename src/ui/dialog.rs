@@ -68,7 +68,19 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
                 None
             };
         }
-        let h = 12u16.min(screen_h);
+        if let Some(picker) = &menu.editors {
+            let h = (picker.items.len() as u16 + 5).clamp(9, screen_h);
+            let y = (screen_h - h) / 2;
+            let i = usize::from(row.checked_sub(y)?);
+            if i == h as usize - 2 {
+                return Some(DialogClick::Key(Key::Enter));
+            }
+            if i == h as usize - 1 {
+                return Some(DialogClick::Key(Key::Esc));
+            }
+            return None;
+        }
+        let h = 13u16.min(screen_h);
         let y = (screen_h - h) / 2;
         let i = row.checked_sub(y)?;
         if i >= h {
@@ -86,6 +98,7 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
         return match i {
             1 => Some(DialogClick::Key(Key::Char('l'))),
             7 => Some(DialogClick::Key(Key::Char('t'))),
+            8 => Some(DialogClick::Key(Key::Char('e'))),
             2..=6 => {
                 let idx = usize::from(i - 2);
                 if idx < menu.items.len() {
@@ -94,9 +107,9 @@ pub fn hit_test(state: &AppState, col: u16, row: u16) -> Option<DialogClick> {
                     None
                 }
             }
-            8 => Some(DialogClick::Key(Key::Enter)),
-            9 => Some(DialogClick::Key(Key::Char('s'))),
-            10 => Some(DialogClick::Key(Key::Esc)),
+            9 => Some(DialogClick::Key(Key::Enter)),
+            10 => Some(DialogClick::Key(Key::Char('s'))),
+            11 => Some(DialogClick::Key(Key::Esc)),
             _ => None,
         };
     }
@@ -678,8 +691,10 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
     let x = (r.width - w) / 2;
     let h = if menu.themes.is_some() {
         r.height.clamp(12, 18)
+    } else if let Some(picker) = &menu.editors {
+        (picker.items.len() as u16 + 5).clamp(9, r.height)
     } else {
-        12u16.min(r.height)
+        13u16.min(r.height)
     };
     let y = (r.height - h) / 2;
     let t = state.active_theme();
@@ -695,6 +710,42 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
         use crate::i18n::{Language, current, pick};
         if let Some(picker) = &menu.themes {
             theme_row(f, state, picker, (x, at, w), usize::from(i));
+            continue;
+        }
+        if let Some(picker) = &menu.editors {
+            let cur = state.config.editor.as_deref();
+            let (line, style) = match usize::from(i) {
+                0 => (
+                    pick(" 설정 · 편집기 선택", " Settings · Editor").into(),
+                    t.dialog_title,
+                ),
+                n if n == usize::from(h) - 2 => (
+                    pick(" Enter / s  저장", " Enter / s  Save").into(),
+                    t.dialog,
+                ),
+                n if n == usize::from(h) - 1 => (
+                    pick(" Esc        뒤로", " Esc        Back").into(),
+                    t.dialog,
+                ),
+                n => {
+                    let idx = n - 1;
+                    match picker.items.get(idx) {
+                        Some(ed) => {
+                            let mark = if cur == Some(ed.as_str()) { "●" } else { " " };
+                            (
+                                format!(" {mark} {ed}"),
+                                if idx == picker.selected {
+                                    t.dialog_selected
+                                } else {
+                                    t.dialog
+                                },
+                            )
+                        }
+                        None => (String::new(), t.dialog),
+                    }
+                }
+            };
+            put(f, x, at, w, &line, style);
             continue;
         }
         if let Some(selected) = menu.language {
@@ -772,7 +823,25 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
                 ),
                 t.dialog,
             ),
-            8 => (
+            8 => {
+                let ed = state
+                    .config
+                    .editor
+                    .as_deref()
+                    .map(|s| s.to_owned())
+                    .or_else(|| std::env::var("VISUAL").ok())
+                    .or_else(|| std::env::var("EDITOR").ok())
+                    .unwrap_or_else(|| if cfg!(windows) { "notepad.exe" } else { "vi" }.into());
+                (
+                    format!(
+                        " E      {}   [{}]",
+                        pick("편집기", "Editor"),
+                        sanitize_display(&ed)
+                    ),
+                    t.dialog,
+                )
+            }
+            9 => (
                 crate::i18n::pick(
                     " Enter  이번 실행에만 적용",
                     " Enter  Apply for this session",
@@ -780,7 +849,7 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
                 .to_owned(),
                 t.dialog,
             ),
-            9 => (
+            10 => (
                 crate::i18n::pick(
                     " s      적용하고 설정 파일에 저장",
                     " s      Apply and save to config",
@@ -788,7 +857,7 @@ fn profile(f: &mut Frame, menu: &crate::app::ProfileMenu, state: &AppState) {
                 .to_owned(),
                 t.dialog,
             ),
-            10 => (
+            11 => (
                 crate::i18n::pick(
                     " Esc    취소   ↑↓/1~5 선택",
                     " Esc    Cancel   ↑↓/1–5 select",

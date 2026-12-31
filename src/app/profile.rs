@@ -20,10 +20,15 @@ impl ThemePicker {
 }
 /// 선택 가능한 프로파일(고정 5개).
 pub const NAMES: [&str; 5] = profile::NAMES;
+pub struct EditorPicker {
+    pub items: Vec<String>,
+    pub selected: usize,
+}
 pub struct ProfileMenu {
     pub selected: usize,
     pub language: Option<crate::i18n::Language>,
     pub themes: Option<ThemePicker>,
+    pub editors: Option<EditorPicker>,
     /// 대화상자를 열 때의 현재 프로파일 이름(● 표시)
     pub current: String,
     /// (이름, 설명)
@@ -38,6 +43,51 @@ impl AppState {
             return &picker.items[picker.selected].1;
         }
         &self.theme
+    }
+    pub(super) fn open_editors(&mut self) {
+        let Some(Dialog::Profile(menu)) = &mut self.dialog else {
+            return;
+        };
+        let items = crate::exec::interactive::available_editors();
+        if items.is_empty() {
+            self.message(
+                crate::i18n::pick("실행 가능한 편집기를 찾지 못했습니다", "No editor found").into(),
+            );
+            return;
+        }
+        let selected = self
+            .config
+            .editor
+            .as_deref()
+            .and_then(|cur| items.iter().position(|x| x == cur))
+            .unwrap_or(0);
+        menu.editors = Some(EditorPicker { items, selected });
+    }
+    fn save_selected_editor(&mut self, name: String) {
+        use crate::i18n::pick;
+        let saved = self
+            .config_path
+            .as_deref()
+            .ok_or_else(|| {
+                pick(
+                    "설정 파일 경로를 확인할 수 없습니다",
+                    "Cannot determine config path",
+                )
+                .to_owned()
+            })
+            .and_then(|p| crate::config::save_editor(p, &name));
+        if let Err(e) = saved {
+            self.error_dialog(vec![e]);
+            return;
+        }
+        self.dialog = None;
+        self.config.editor = Some(name.clone());
+        let label = text::sanitize_display(&name);
+        self.message(crate::localized!(
+            format,
+            "편집기 저장 완료 · {label}",
+            "Editor saved · {label}"
+        ));
     }
     pub(super) fn open_themes(&mut self) {
         let Some(Dialog::Profile(menu)) = &mut self.dialog else {
@@ -117,6 +167,7 @@ impl AppState {
             selected,
             language: None,
             themes: None,
+            editors: None,
             current,
             items,
         }))
@@ -136,6 +187,22 @@ impl AppState {
             return None;
         };
         use crate::i18n::{Language, current, pick};
+        if let Some(picker) = &mut menu.editors {
+            let last = picker.items.len() - 1;
+            match k.key {
+                Key::Esc => menu.editors = None,
+                Key::Up => picker.selected = picker.selected.saturating_sub(1),
+                Key::Down => picker.selected = (picker.selected + 1).min(last),
+                Key::Home => picker.selected = 0,
+                Key::End => picker.selected = last,
+                Key::Enter | Key::Char('s' | 'S') => {
+                    let name = picker.items[picker.selected].clone();
+                    self.save_selected_editor(name);
+                }
+                _ => (),
+            }
+            return None;
+        }
         if let Some(picker) = &mut menu.themes {
             let rows = ThemePicker::rows(self.rows + 6);
             let last = picker.items.len() - 1;
@@ -198,6 +265,7 @@ impl AppState {
         match k.key {
             Key::Esc => self.dialog = None,
             Key::Char('t' | 'T') => self.open_themes(),
+            Key::Char('e' | 'E') => self.open_editors(),
             Key::Char('l' | 'L') => menu.language = Some(current()),
             Key::Up => menu.selected = menu.selected.saturating_sub(1),
             Key::Down => menu.selected = (menu.selected + 1).min(last),

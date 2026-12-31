@@ -643,7 +643,11 @@ fn run() -> Result<Vec<String>> {
                             pause_after,
                         } => (interactive::shell(&cmdline), cmdline, cwd, pause_after),
                         Effect::OpenEditor(path) => (
-                            interactive::tool(&path, true),
+                            if let Some(ed) = state.config.editor.as_deref() {
+                                interactive::tool_with(&path, ed)
+                            } else {
+                                interactive::tool(&path, true)
+                            },
                             sel::localized!(format, "편집 {}", "Edit {}", path.display()),
                             cwd,
                             false,

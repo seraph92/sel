@@ -6,6 +6,68 @@ use std::{
     process::{Command, ExitStatus},
     time::Duration,
 };
+/// 지정한 편집기 명령줄로 파일을 연다.
+pub fn tool_with(path: &Path, editor_cmd: &str) -> Command {
+    #[cfg(windows)]
+    if Path::new(editor_cmd).is_file() {
+        let mut cmd = Command::new(editor_cmd);
+        cmd.arg(path);
+        return cmd;
+    }
+    let mut parts = editor_cmd.split_whitespace();
+    #[cfg(unix)]
+    let default = "vi";
+    #[cfg(windows)]
+    let default = "notepad.exe";
+    let mut cmd = Command::new(parts.next().unwrap_or(default));
+    cmd.args(parts).arg(path);
+    cmd
+}
+/// 시스템에서 실행 가능한 편집기 목록을 우선순위대로 반환한다.
+pub fn available_editors() -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let push_if_found = |out: &mut Vec<String>, candidate: &str| {
+        let candidate = candidate.trim();
+        if candidate.is_empty() || out.iter().any(|e| e == candidate) {
+            return;
+        }
+        let Some(bin) = candidate.split_whitespace().next() else {
+            return;
+        };
+        let exists = {
+            let p = Path::new(bin);
+            if p.components().count() > 1 {
+                p.is_file()
+            } else {
+                env::var_os("PATH").is_some_and(|paths| {
+                    env::split_paths(&paths).any(|dir| {
+                        let c = dir.join(bin);
+                        c.is_file() || (cfg!(windows) && dir.join(format!("{bin}.exe")).is_file())
+                    })
+                })
+            }
+        };
+        if exists {
+            out.push(candidate.to_owned());
+        }
+    };
+    if let Ok(v) = env::var("VISUAL") {
+        push_if_found(&mut out, &v);
+    }
+    if let Ok(e) = env::var("EDITOR") {
+        push_if_found(&mut out, &e);
+    }
+    #[cfg(unix)]
+    let defaults = [
+        "nvim", "vim", "nano", "vi", "emacs", "micro", "hx", "helix", "code",
+    ];
+    #[cfg(windows)]
+    let defaults = ["nvim", "vim", "code", "notepad++", "notepad.exe"];
+    for name in defaults {
+        push_if_found(&mut out, name);
+    }
+    out
+}
 /// 편집기와 뷰어에는 원본 경로를 독립된 인자로 전달한다.
 pub fn tool(path: &Path, editor: bool) -> Command {
     let setting = if editor {
