@@ -49,6 +49,19 @@ fn screen(s: &AppState) -> String {
 }
 /// 명령을 실제로 실행하고 `running`이 풀릴 때까지의 시간을 돌려준다.
 fn start(s: &mut AppState, line: &str) -> (Receiver<AppEvent>, Instant) {
+    if let Some(first) = line.split_whitespace().next()
+        && let Some(name) = std::path::Path::new(first)
+            .file_name()
+            .and_then(|n| n.to_str())
+        && !s
+            .config
+            .commands
+            .interactive_remove
+            .iter()
+            .any(|x| x == name)
+    {
+        s.config.commands.interactive_remove.push(name.to_owned());
+    }
     let Effect::RunCapture { id, cmdline, cwd } = command(s, line) else {
         panic!("캡처 명령이 아닙니다")
     };
@@ -89,7 +102,10 @@ fn background_command_detaches_and_counts() {
     // 즉시 다음 명령을 실행할 수 있다.
     assert!(matches!(
         command(&mut s, "echo next"),
-        Effect::RunCapture { .. }
+        Effect::RunInteractive {
+            pause_after: true,
+            ..
+        }
     ));
     s.running = None;
     pump_until(&mut s, &rx, |s| s.background == 0);
@@ -206,12 +222,41 @@ fn classifier_uses_config() {
     };
     let kind = |c: &Classifier, line: &str| matches!(c.classify(line).1, Mode::Interactive { .. });
     let base = Classifier::new(&config(&[], &[]));
-    assert!(kind(&base, "vim a") && !kind(&base, "glow a") && !kind(&base, "ls"));
-    assert!(kind(&base, "python3") && !kind(&base, "python3 -c x"));
+    // mc 방식: 기본값은 실제 터미널(Interactive)이며, TUI/REPL은 pause_after=false, 일반 명령은 pause_after=true.
+    assert_eq!(
+        base.classify("vim a").1,
+        Mode::Interactive { pause_after: false }
+    );
+    assert_eq!(
+        base.classify("glow a").1,
+        Mode::Interactive { pause_after: true }
+    );
+    assert_eq!(
+        base.classify("ls").1,
+        Mode::Interactive { pause_after: true }
+    );
+    assert_eq!(
+        base.classify("python3").1,
+        Mode::Interactive { pause_after: false }
+    );
+    assert_eq!(
+        base.classify("python3 -c x").1,
+        Mode::Interactive { pause_after: true }
+    );
     let custom = Classifier::new(&config(&["glow", "python3"], &["vim", "python", "less"]));
-    // 추가한 명령은 인자와 무관하게 대화형이다.
-    assert!(kind(&custom, "glow README.md") && kind(&custom, "/usr/bin/glow"));
-    assert!(kind(&custom, "python3 script.py"));
+    // 추가한 명령은 인자와 무관하게 종료 후 바로 복귀(pause_after=false).
+    assert_eq!(
+        custom.classify("glow README.md").1,
+        Mode::Interactive { pause_after: false }
+    );
+    assert_eq!(
+        custom.classify("/usr/bin/glow").1,
+        Mode::Interactive { pause_after: false }
+    );
+    assert_eq!(
+        custom.classify("python3 script.py").1,
+        Mode::Interactive { pause_after: false }
+    );
     // 제거한 명령은 캡처로 실행되며 REPL 규칙 대상도 제거할 수 있다.
     assert!(!kind(&custom, "vim a") && !kind(&custom, "python") && !kind(&custom, "less x"));
     assert!(kind(&custom, "nano a"));
@@ -230,14 +275,20 @@ fn reload_changes_classification_immediately() {
     let mut s = state();
     assert!(matches!(
         command(&mut s, "glow a"),
-        Effect::RunCapture { .. }
+        Effect::RunInteractive {
+            pause_after: true,
+            ..
+        }
     ));
     s.running = None;
     s.config.commands.interactive = vec!["glow".into()];
     s.config.commands.interactive_remove = vec!["vim".into()];
     assert!(matches!(
         command(&mut s, "glow a"),
-        Effect::RunInteractive { .. }
+        Effect::RunInteractive {
+            pause_after: false,
+            ..
+        }
     ));
     assert!(matches!(
         command(&mut s, "vim a"),
@@ -247,7 +298,10 @@ fn reload_changes_classification_immediately() {
     s.config.commands = Default::default();
     assert!(matches!(
         command(&mut s, "vim a"),
-        Effect::RunInteractive { .. }
+        Effect::RunInteractive {
+            pause_after: false,
+            ..
+        }
     ));
 }
 

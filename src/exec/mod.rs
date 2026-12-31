@@ -13,9 +13,32 @@ pub enum Mode {
 const REPL: [&str; 8] = [
     "python", "python3", "node", "irb", "ipython", "psql", "mysql", "sqlite3",
 ];
-const ALWAYS: [&str; 20] = [
-    "vi", "vim", "nvim", "nano", "emacs", "less", "more", "most", "man", "top", "htop", "btop",
-    "ssh", "sftp", "tmux", "screen", "mc", "sel", "fzf", "watch",
+const ALWAYS: [&str; 25] = [
+    "vi",
+    "vim",
+    "nvim",
+    "nano",
+    "emacs",
+    "less",
+    "more",
+    "most",
+    "man",
+    "top",
+    "htop",
+    "btop",
+    "ssh",
+    "sftp",
+    "tmux",
+    "screen",
+    "mc",
+    "sel",
+    "lsm",
+    "lsm-rs",
+    "msm",
+    "rdbclient",
+    "dcm",
+    "fzf",
+    "watch",
 ];
 fn basename(word: &str) -> &str {
     Path::new(word)
@@ -44,28 +67,21 @@ impl Classifier {
         }
         let mut words = line.split_whitespace();
         let name = basename(words.next().unwrap_or_default());
-        let interactive = if self.remove.contains(name) {
-            false
-        } else if self.add.contains(name)
+        if self.remove.contains(name) {
+            return (line, Mode::Capture);
+        }
+        let no_pause = self.add.contains(name)
             || ALWAYS.contains(&name)
             || (cfg!(windows)
                 && matches!(
                     name.to_ascii_lowercase().trim_end_matches(".exe"),
                     "cmd" | "powershell" | "pwsh"
                 ))
-        {
-            true
-        } else if REPL.contains(&name) {
-            words.next().is_none()
-        } else {
-            false
-        };
+            || (REPL.contains(&name) && words.next().is_none());
         (
             line,
-            if interactive {
-                Mode::Interactive { pause_after: false }
-            } else {
-                Mode::Capture
+            Mode::Interactive {
+                pause_after: !no_pause,
             },
         )
     }
