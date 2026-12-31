@@ -391,7 +391,7 @@ fn esc_m_opens_palette() {
         );
         assert_eq!(
             map.feed("m".parse().unwrap(), Duration::from_millis(100), true),
-            [Input::Action(OpenPalette)]
+            [Input::PaletteHotkeys]
         );
         // alt+m 은 기존 비교 단축키를 유지한다.
         assert_eq!(
@@ -399,6 +399,12 @@ fn esc_m_opens_palette() {
             [Input::Action(CompareDirs)]
         );
     }
+    // 실제 앱 상태에서 Esc + m 은 바로 m- 모드로 열린다.
+    let mut s = state("classic");
+    key(&mut s, KeyCode::Esc);
+    type_text(&mut s, "m");
+    assert!(matches!(s.dialog, Some(Dialog::Palette(_))));
+    assert!(s.dialog.as_ref().unwrap().menu().hotkey_mode);
 }
 
 #[test]

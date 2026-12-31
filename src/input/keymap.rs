@@ -41,6 +41,7 @@ pub struct Declared {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Input {
     Action(Action),
+    PaletteHotkeys,
     Escape,
     Text(char),
     Backspace,
@@ -188,7 +189,7 @@ impl Keymap {
             return out;
         }
         if prefix && !k.ctrl && !k.shift && !k.alt && matches!(k.key, Key::Char('m' | 'M')) {
-            out.push(Input::Action(OpenPalette));
+            out.push(Input::PaletteHotkeys);
             return out;
         }
         if pending.is_some() {

@@ -1125,6 +1125,13 @@ impl AppState {
             match input {
                 Input::Backspace => self.cmdline.edit(Key::Backspace),
                 Input::Action(a) => return self.act(a),
+                Input::PaletteHotkeys => {
+                    self.dialog = Some(Dialog::Palette(Menu {
+                        hotkey_mode: true,
+                        ..Default::default()
+                    }));
+                    return None;
+                }
                 Input::Escape => self.escape(),
                 Input::Text(c) => self.cmdline.edit(Key::Char(c)),
                 Input::Unmapped

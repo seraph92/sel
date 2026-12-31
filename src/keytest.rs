@@ -136,6 +136,7 @@ pub fn run<B: Backend<Error = std::io::Error>>(
             .into_iter()
             .map(|input| match input {
                 Input::Action(a) => format!("{a:?}"),
+                Input::PaletteHotkeys => "Palette [m-]".into(),
                 Input::Text(_) => crate::i18n::pick("문자 입력", "Insert character").into(),
                 Input::Backspace => crate::i18n::pick("문자 삭제", "Delete character").into(),
                 Input::Escape => crate::i18n::pick("취소", "Cancel").into(),
