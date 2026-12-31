@@ -147,13 +147,22 @@ pub(super) fn draw_tab(
             if let Some(status) = p.git.get(&e.name) {
                 name = format!("{status} {name}")
             }
-            let size = if matches!(e.kind, EntryKind::File) && p.units != 0 {
-                if p.units == 1 {
-                    e.size.to_string()
+            let dir_size = matches!(e.kind, EntryKind::Dir)
+                .then(|| p.dir_sizes.get(&e.name).copied())
+                .flatten();
+            let size = if let Some(bytes) = if matches!(e.kind, EntryKind::File) {
+                Some(e.size)
+            } else {
+                dir_size
+            } {
+                if p.units == 0 {
+                    crate::fs::entry::Entry::format_bytes(bytes)
+                } else if p.units == 1 {
+                    bytes.to_string()
                 } else {
                     format!(
                         "{:.1}{}",
-                        e.size as f64 / 1024f64.powi(p.units as i32 - 1),
+                        bytes as f64 / 1024f64.powi(p.units as i32 - 1),
                         ["", "", "K", "M", "G"][p.units]
                     )
                 }

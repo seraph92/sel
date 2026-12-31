@@ -47,6 +47,8 @@ description="기능키 없는 맥"
 "alt+e"="error_search"
 "alt+q"="view_logs"
 "alt+u"="disk_usage"
+"alt+shift+u"="dir_size"
+"alt+shift+s"="all_dir_sizes"
 
 # 비교 · Git
 "alt+m"="compare_dirs"

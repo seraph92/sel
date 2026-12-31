@@ -38,6 +38,7 @@ use std::{collections::HashSet, ffi::OsString, path::PathBuf};
 pub struct PanelState {
     pub units: usize,
     pub git: std::collections::HashMap<OsString, String>,
+    pub dir_sizes: std::collections::HashMap<OsString, u64>,
     pub branch: String,
     pub navigation: navigation::Navigation,
     pub pending: PathBuf,
@@ -117,6 +118,13 @@ pub enum Effect {
         panel: usize,
         path: PathBuf,
         r#gen: u64,
+    },
+    CalcDirSizes {
+        panel: usize,
+        r#gen: u64,
+        vfs: VfsRef,
+        root: PathBuf,
+        names: Vec<OsString>,
     },
     /// 로컬 압축 파일을 열어 색인한다. `by_ext`가 거짓이면 내용(매직 바이트)만 본다.
     OpenArchive {
@@ -293,10 +301,13 @@ impl PanelState {
                 if self.cwd != self.pending || self.vfs != self.pending_vfs {
                     self.visited();
                     self.git.clear();
+                    self.dir_sizes.clear();
                     self.branch.clear();
                     self.previous = Some(self.cwd.clone());
                     self.previous_vfs = Some(self.vfs.clone());
                     self.marked.clear()
+                } else {
+                    self.dir_sizes.clear();
                 }
                 self.marked_bytes = 0;
                 self.marked = entries
@@ -959,6 +970,43 @@ impl AppState {
             History => self.open_history(),
             DiskUsage | GitStatus | GitDiff | GitStaged | GitLog | BulkRename | CompareDirs
             | FileDiff => self.open_tool(a),
+            DirSize => {
+                let p = &self.panels[self.active];
+                let e = p.get_entry(p.cursor)?;
+                if !matches!(e.kind, EntryKind::Dir) {
+                    self.message(
+                        crate::i18n::pick("폴더에서 실행하세요", "Select a folder first").into(),
+                    );
+                    return None;
+                }
+                return Some(Effect::CalcDirSizes {
+                    panel: self.active,
+                    r#gen: p.load_gen,
+                    vfs: p.vfs.clone(),
+                    root: p.cwd.clone(),
+                    names: vec![e.name.clone()],
+                });
+            }
+            AllDirSizes => {
+                let p = &self.panels[self.active];
+                let names: Vec<OsString> = p
+                    .entries
+                    .iter()
+                    .filter_map(|&idx| p.source.get(idx))
+                    .filter(|e| matches!(e.kind, EntryKind::Dir))
+                    .map(|e| e.name.clone())
+                    .collect();
+                if names.is_empty() {
+                    return None;
+                }
+                return Some(Effect::CalcDirSizes {
+                    panel: self.active,
+                    r#gen: p.load_gen,
+                    vfs: p.vfs.clone(),
+                    root: p.cwd.clone(),
+                    names,
+                });
+            }
             Bookmarks | ViewLogs => self.open_places(a),
             ReloadConfig => return Some(Effect::ReloadConfig),
             Help | OpenPalette => {
@@ -1573,6 +1621,19 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
         }
         AppEvent::Find { id, event } => s.find_event(id, event),
         AppEvent::AskPass(req) => s.ask_event(req),
+        AppEvent::DirSize {
+            panel,
+            r#gen,
+            name,
+            bytes,
+        } => {
+            if let Some(p) = s.panels.get_mut(panel)
+                && p.load_gen == r#gen
+            {
+                p.dir_sizes.insert(name, bytes);
+                s.dirty = true;
+            }
+        }
         AppEvent::UpdateAvailable(tag) => {
             if s.viewer.is_none() && s.dialog.is_none() && s.job.is_none() && s.edit.is_none() {
                 s.dialog = Some(Dialog::Confirm {

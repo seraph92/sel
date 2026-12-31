@@ -1,4 +1,28 @@
 use super::*;
+use std::path::Path;
+
+/// 단일 디렉터리의 재귀 논리적 크기(바이트)를 계산한다. 취소 시 `None`을 반환한다.
+pub fn dir_bytes(vfs: &VfsRef, start: &Path, c: &Cancel) -> Option<u64> {
+    let mut pending = vec![start.to_path_buf()];
+    let mut bytes = 0u128;
+    while let Some(path) = pending.pop() {
+        c.check().ok()?;
+        let Ok(entries) = vfs.list(&path, c) else {
+            continue;
+        };
+        for child in entries.entries {
+            if !crate::ops::valid_name(&child.name) {
+                continue;
+            }
+            match child.kind {
+                EntryKind::Dir => pending.push(path.join(child.name)),
+                EntryKind::File => bytes += u128::from(child.size),
+                _ => {}
+            }
+        }
+    }
+    Some(bytes.min(u64::MAX as u128) as u64)
+}
 
 pub(super) fn report(root: Location, c: Cancel) -> Lines {
     let mut sizes = vec![];

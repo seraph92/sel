@@ -41,23 +41,24 @@ impl Entry {
                 }
         )
     }
+    pub fn format_bytes(bytes: u64) -> String {
+        if bytes < 1024 {
+            return bytes.to_string();
+        }
+        let mut n = bytes as f64;
+        for unit in ["K", "M", "G", "T", "P", "E"] {
+            n /= 1024.;
+            if n < 1023.95 {
+                return format!("{n:.1}{unit}");
+            }
+        }
+        unreachable!()
+    }
     pub fn size_label(&self) -> String {
         match self.kind {
             EntryKind::Dir => "<DIR>".into(),
             EntryKind::Symlink { .. } => "<LINK>".into(),
-            _ => {
-                if self.size < 1024 {
-                    return self.size.to_string();
-                }
-                let mut n = self.size as f64;
-                for unit in ["K", "M", "G", "T", "P", "E"] {
-                    n /= 1024.;
-                    if n < 1023.95 {
-                        return format!("{n:.1}{unit}");
-                    }
-                }
-                unreachable!()
-            }
+            _ => Self::format_bytes(self.size),
         }
     }
     pub fn time_label(&self) -> String {

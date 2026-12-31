@@ -314,6 +314,7 @@ fn run() -> Result<Vec<String>> {
     let mut command: Option<(u64, capture::Cancel)> = None;
     let mut find = None;
     let mut job: Option<sel::ops::Job> = None;
+    let mut dir_size_cancel: [Option<sel::vfs::Cancel>; 2] = [None, None];
     let start = Instant::now();
     let mut subshell = sel::subshell::Subshell::new();
     let mut last_peek = Instant::now();
@@ -339,6 +340,36 @@ fn run() -> Result<Vec<String>> {
                             p.resolve,
                         )
                     }
+                }
+                Effect::CalcDirSizes {
+                    panel,
+                    r#gen,
+                    vfs,
+                    root,
+                    names,
+                } => {
+                    if let Some(old) = dir_size_cancel[panel].take() {
+                        old.cancel();
+                    }
+                    let cancel = sel::vfs::Cancel::new();
+                    dir_size_cancel[panel] = Some(cancel.clone());
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        for name in names {
+                            if cancel.check().is_err() {
+                                break;
+                            }
+                            let path = root.join(&name);
+                            if let Some(bytes) = sel::app::tools::dir_bytes(&vfs, &path, &cancel) {
+                                let _ = tx.send(AppEvent::DirSize {
+                                    panel,
+                                    r#gen,
+                                    name,
+                                    bytes,
+                                });
+                            }
+                        }
+                    });
                 }
                 Effect::OpenArchive {
                     panel,

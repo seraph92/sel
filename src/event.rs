@@ -87,5 +87,12 @@ pub enum AppEvent {
     AskPass(crate::sftp::askpass::AskReq),
     /// 백그라운드 최신 버전 확인 결과(현재보다 새 버전 태그).
     UpdateAvailable(String),
+    /// 패널 디렉터리 용량 계산 결과.
+    DirSize {
+        panel: usize,
+        r#gen: u64,
+        name: std::ffi::OsString,
+        bytes: u64,
+    },
     Tick,
 }

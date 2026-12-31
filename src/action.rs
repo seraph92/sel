@@ -96,6 +96,8 @@ actions! {
     GitStage => "Git 스테이징", "Git stage",
     GitUnstage => "Git 스테이징 해제", "Git unstage",
     GitPanel => "Git 패널 표시", "Git panel badges",
+    DirSize => "폴더 크기 계산", "Calculate folder size",
+    AllDirSizes => "전체 폴더 크기 계산", "Calculate all folder sizes",
 }
 
 impl Action {

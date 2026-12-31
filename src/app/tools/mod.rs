@@ -4,6 +4,7 @@ use std::sync::mpsc;
 mod bulk;
 mod compare;
 mod disk;
+pub use disk::dir_bytes;
 mod extras;
 mod files;
 mod git;
