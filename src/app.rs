@@ -1023,6 +1023,14 @@ impl AppState {
                     "https://github.com/seraph92/RDBClient",
                 );
             }
+            LaunchDcm => {
+                return self.launch_sister_tool(
+                    "DCM",
+                    &["dcm"],
+                    "https://raw.githubusercontent.com/seraph92/docker-container-manager/main/install.sh",
+                    "https://github.com/seraph92/docker-container-manager",
+                );
+            }
             Bookmarks | ViewLogs => self.open_places(a),
             ReloadConfig => return Some(Effect::ReloadConfig),
             Help | OpenPalette => {

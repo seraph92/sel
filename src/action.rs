@@ -100,6 +100,7 @@ actions! {
     AllDirSizes => "전체 폴더 크기 계산", "Calculate all folder sizes",
     LaunchLsm => "LSM 실행/설치", "Run/Install LSM",
     LaunchRdb => "RDBClient 실행/설치", "Run/Install RDBClient",
+    LaunchDcm => "DCM 실행/설치", "Run/Install DCM",
 }
 
 impl Action {
