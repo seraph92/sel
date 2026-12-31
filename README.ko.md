@@ -106,6 +106,8 @@ cargo build --release --locked
 | Git 패널 표시 | `alt+p` | `alt+p` | `alt+p` | — | — |
 | 폴더 크기 계산 | `alt+shift+u` | `alt+shift+u` | `alt+shift+u` | — | — |
 | 전체 폴더 크기 계산 | `alt+shift+s` | `alt+shift+s` | `alt+shift+s` | — | — |
+| LSM 실행/설치 | — | — | — | — | — |
+| RDBClient 실행/설치 | — | — | — | — | — |
 | 미리보기 | `alt+v` | `alt+v` | `alt+v` | — | — |
 | 편집 | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` | `f4`, `Esc 4` | `f4`, `Esc 4` | `ctrl+e`, `Esc 4` |
 | 복사 | `f5`, `Esc 5` | `ctrl+y`, `Esc 5` | `ctrl+y`, `Esc 5` | `Esc 5` | `ctrl+y`, `Esc 5` |

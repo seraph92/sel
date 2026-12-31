@@ -1007,6 +1007,22 @@ impl AppState {
                     names,
                 });
             }
+            LaunchLsm => {
+                return self.launch_sister_tool(
+                    "LSM",
+                    &["lsm-rs", "lsm"],
+                    "https://raw.githubusercontent.com/seraph92/linux-server-manager/main/install.sh",
+                    "https://github.com/seraph92/linux-server-manager",
+                );
+            }
+            LaunchRdb => {
+                return self.launch_sister_tool(
+                    "RDBClient",
+                    &["rdbclient"],
+                    "https://raw.githubusercontent.com/seraph92/RDBClient/main/install.sh",
+                    "https://github.com/seraph92/RDBClient",
+                );
+            }
             Bookmarks | ViewLogs => self.open_places(a),
             ReloadConfig => return Some(Effect::ReloadConfig),
             Help | OpenPalette => {
@@ -1020,6 +1036,51 @@ impl AppState {
         None
     }
     /// 서브셸 방문 결과를 반영한다: 안내·오류, 그리고 셸의 디렉터리로 활성 패널 이동.
+    fn launch_sister_tool(
+        &mut self,
+        name: &str,
+        bins: &[&str],
+        install_url: &str,
+        repo_url: &str,
+    ) -> Option<Effect> {
+        let cwd = self.panels[self.active].last_local.clone();
+        if let Some(exe) = find_sister_tool(bins) {
+            return Some(Effect::RunInteractive {
+                cmdline: commands::shell_quote(&exe.to_string_lossy()),
+                cwd,
+                pause_after: false,
+            });
+        }
+        let primary = bins[0];
+        if cfg!(windows) {
+            self.message(crate::localized!(
+                format,
+                "{name}({primary})이 설치되어 있지 않습니다: {repo_url}",
+                "{name} ({primary}) is not installed: {repo_url}"
+            ));
+            return None;
+        }
+        let cmdline = format!(
+            "curl -fsSL {install_url} | bash && (command -v {primary} >/dev/null 2>&1 && {primary} || \"$HOME/.local/bin/{primary}\")"
+        );
+        self.dialog = Some(Dialog::Confirm {
+            lines: vec![
+                crate::localized!(
+                    format,
+                    "{name}({primary})이 설치되어 있지 않습니다.",
+                    "{name} ({primary}) is not installed."
+                ),
+                crate::i18n::pick(
+                    "지금 다운로드하여 설치한 뒤 실행할까요?",
+                    "Download, install, and launch it now?",
+                )
+                .into(),
+            ],
+            yes: true,
+            decision: Decision::InstallTool { cmdline, cwd },
+        });
+        None
+    }
     fn subshell_done(
         &mut self,
         message: Option<String>,
@@ -1693,4 +1754,29 @@ pub fn update(s: &mut AppState, event: AppEvent) -> Vec<Effect> {
         .preview
         .update(s.active, &s.panels[s.active], s.now, &s.config);
     effects
+}
+
+fn find_sister_tool(bins: &[&str]) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).collect())
+        .unwrap_or_default();
+    if cfg!(unix) {
+        if let Some(home) = std::env::home_dir() {
+            dirs.push(home.join(".local/bin"));
+        }
+        dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    for bin in bins {
+        for dir in &dirs {
+            let candidate = if cfg!(windows) {
+                dir.join(format!("{bin}.exe"))
+            } else {
+                dir.join(bin)
+            };
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }

@@ -33,6 +33,11 @@ pub enum Decision {
     QuitBackground,
     /// 새 버전으로 업데이트하고 재시작한다.
     Update(String),
+    /// 자매 도구(LSM, RDBClient)를 설치한 뒤 실행한다.
+    InstallTool {
+        cmdline: String,
+        cwd: PathBuf,
+    },
 }
 pub struct JobState {
     pub started: Duration,
@@ -609,6 +614,11 @@ impl AppState {
                             Some(Effect::KillCmd { id: r.id })
                         }
                         Decision::Update(tag) => Some(Effect::ApplyUpdate(tag)),
+                        Decision::InstallTool { cmdline, cwd } => Some(Effect::RunInteractive {
+                            cmdline,
+                            cwd,
+                            pause_after: true,
+                        }),
                     };
                 }
                 _ => (),

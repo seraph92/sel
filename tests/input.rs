@@ -51,7 +51,7 @@ fn profiles() {
         key(&mut s, KeyCode::Esc);
         type_text(&mut s, "9");
         assert_eq!(s.dialog.as_ref().unwrap().actions(), Action::ALL);
-        assert_eq!(Action::ALL.len(), 83);
+        assert_eq!(Action::ALL.len(), 85);
         let original = [
             CursorUp,
             CursorDown,

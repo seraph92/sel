@@ -98,6 +98,8 @@ actions! {
     GitPanel => "Git 패널 표시", "Git panel badges",
     DirSize => "폴더 크기 계산", "Calculate folder size",
     AllDirSizes => "전체 폴더 크기 계산", "Calculate all folder sizes",
+    LaunchLsm => "LSM 실행/설치", "Run/Install LSM",
+    LaunchRdb => "RDBClient 실행/설치", "Run/Install RDBClient",
 }
 
 impl Action {
