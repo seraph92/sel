@@ -332,7 +332,18 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
         crate::i18n::pick("팔레트", "Palette")
     };
     let list = d.actions();
-    let first = d.first_visible(rows).min(list.len().saturating_sub(rows));
+    let active_group = if !help && d.hotkey_mode {
+        d.hotkey_group.and_then(crate::action::PaletteGroup::find)
+    } else {
+        None
+    };
+    let show_groups = !help && d.hotkey_mode && active_group.is_none();
+    let item_count = if show_groups {
+        crate::action::PaletteGroup::ALL.len()
+    } else {
+        list.len()
+    };
+    let first = d.first_visible(rows).min(item_count.saturating_sub(rows));
     for i in 0..h {
         let at = y + i;
         for col in [x - 1, x + w - 1] {
@@ -348,17 +359,25 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
                 x,
                 at,
                 w,
-                &if !help && d.hotkey_mode {
+                &if let Some(group) = active_group {
+                    crate::localized!(
+                        format,
+                        " 팔레트 [m-{}-] {}  영문자 즉시 실행  Esc 뒤로",
+                        " Palette [m-{}-] {}  Press a letter  Esc back",
+                        group.key,
+                        group.label()
+                    )
+                } else if show_groups {
                     crate::i18n::pick(
-                        " 팔레트 [m-]  영문자 1자 즉시 실행  Esc 취소",
-                        " Palette [m-]  Press a letter to run  Esc back",
+                        " 팔레트 [m-]  그룹 키 선택  Esc 취소",
+                        " Palette [m-]  Choose a group key  Esc back",
                     )
                     .into()
                 } else {
                     crate::localized!(
                         format,
-                        " {title} [{}]  ↑↓ 선택  m+키 실행  Esc 닫기",
-                        " {title} [{}]  ↑↓ select  m+key run  Esc close",
+                        " {title} [{}]  ↑↓ 선택  m+그룹+키 실행  Esc 닫기",
+                        " {title} [{}]  ↑↓ select  m+group+key  Esc close",
                         map.name
                     )
                 },
@@ -375,22 +394,72 @@ pub fn draw(f: &mut Frame, d: &Dialog, state: &AppState) {
                 ),
                 state.theme.dialog,
             ),
+            1 if show_groups => put(
+                f,
+                x,
+                at,
+                w,
+                crate::i18n::pick(
+                    " 아래 그룹의 영문자 키를 누르면 해당 메뉴가 열립니다",
+                    " Press a group letter below to open its commands",
+                ),
+                state.theme.dialog,
+            ),
+            1 if active_group.is_some() => put(
+                f,
+                x,
+                at,
+                w,
+                crate::i18n::pick(
+                    " 괄호 안 영문자를 누르면 명령이 바로 실행됩니다",
+                    " Press the letter in parentheses to run a command",
+                ),
+                state.theme.dialog,
+            ),
             1 => cmdline::input(f, x + 1, at, w - 2, &d.query, state.theme.dialog),
             _ if i == h - 1 => put(
                 f,
                 x,
                 at,
                 w,
-                &crate::localized!(format, " {}개 항목", " {} items", list.len()),
+                &if show_groups {
+                    crate::localized!(format, " {}개 그룹", " {} groups", item_count)
+                } else {
+                    crate::localized!(format, " {}개 항목", " {} items", item_count)
+                },
                 state.theme.dialog_title,
             ),
+            _ if show_groups => {
+                let idx = first + usize::from(i - 2);
+                if let Some(g) = crate::action::PaletteGroup::ALL.get(idx) {
+                    let row = format!(
+                        " ({}) {}  ({}개)",
+                        g.key,
+                        pad_end(g.label(), 22),
+                        g.items.len()
+                    );
+                    put(
+                        f,
+                        x,
+                        at,
+                        w,
+                        &row,
+                        if idx == d.selected {
+                            state.theme.dialog_selected
+                        } else {
+                            state.theme.dialog
+                        },
+                    )
+                }
+            }
             _ => {
                 let idx = first + usize::from(i - 2);
                 if let Some(a) = list.get(idx) {
-                    let badge = match a.palette_hotkey() {
-                        Some(k) if !help => format!("({k}) "),
-                        _ if !help => "    ".into(),
-                        _ => " ".into(),
+                    let badge = match active_group
+                        .and_then(|g| g.items.iter().find(|(_, act)| *act == *a).map(|(k, _)| *k))
+                    {
+                        Some(k) => format!("({k}) "),
+                        None => " ".into(),
                     };
                     let row = format!(
                         "{}{}{}",

@@ -409,32 +409,54 @@ fn esc_m_opens_palette() {
 
 #[test]
 fn palette_hotkey_mode_runs_single_letter_command() {
-    // 26개 영문자 단축키가 중복 없이 모두 지정되어 있는지 확인한다.
-    for c in 'a'..='z' {
-        let matches: Vec<_> = Action::ALL
-            .iter()
-            .copied()
-            .filter(|a| a.palette_hotkey() == Some(c))
-            .collect();
-        assert_eq!(matches.len(), 1, "palette hotkey '{c}': {matches:?}");
+    use sel::action::PaletteGroup;
+    use std::collections::HashSet;
+
+    // 그룹 키 중복 없음, 그룹 내 명령 키 중복 없음, 모든 Action 매핑 보장.
+    let mut group_keys = HashSet::new();
+    let mut covered = HashSet::new();
+    for g in PaletteGroup::ALL {
+        assert!(group_keys.insert(g.key), "duplicate group key: {}", g.key);
+        let mut keys = HashSet::new();
+        for &(k, action) in g.items {
+            assert!(keys.insert(k), "duplicate key '{k}' in group '{}'", g.key);
+            covered.insert(action);
+        }
+    }
+    for &action in Action::ALL {
+        assert!(covered.contains(&action), "unmapped action: {action:?}");
     }
 
     let mut s = state("classic");
     key(&mut s, KeyCode::F(9));
     assert!(matches!(s.dialog, Some(Dialog::Palette(_))));
 
-    // m 입력 → hotkey_mode 진입 (26개 단축키 목록 표시)
+    // m 입력 → 1단계 그룹 목록 진입
     type_text(&mut s, "m");
     assert!(s.dialog.as_ref().unwrap().menu().hotkey_mode);
-    assert_eq!(s.dialog.as_ref().unwrap().actions().len(), 26);
+    assert!(s.dialog.as_ref().unwrap().menu().hotkey_group.is_none());
 
-    // Esc → hotkey_mode 해제(팔레트는 유지)
+    // g(Git/비교) 입력 → 2단계 그룹 명령 목록 진입
+    type_text(&mut s, "g");
+    assert_eq!(s.dialog.as_ref().unwrap().menu().hotkey_group, Some('g'));
+    assert_eq!(
+        s.dialog.as_ref().unwrap().actions().len(),
+        PaletteGroup::find('g').unwrap().items.len()
+    );
+
+    // Esc → 그룹 목록으로 복귀
+    key(&mut s, KeyCode::Esc);
+    assert!(s.dialog.as_ref().unwrap().menu().hotkey_mode);
+    assert!(s.dialog.as_ref().unwrap().menu().hotkey_group.is_none());
+
+    // Esc → 일반 팔레트로 복귀
     key(&mut s, KeyCode::Esc);
     assert!(matches!(s.dialog, Some(Dialog::Palette(_))));
     assert!(!s.dialog.as_ref().unwrap().menu().hotkey_mode);
 
-    // m + l → 화면 배치 전환 즉시 실행 및 팔레트 닫힘
+    // m → v(보기·정렬) → l(화면 배치 전환) 즉시 실행 및 팔레트 닫힘
     type_text(&mut s, "m");
+    type_text(&mut s, "v");
     type_text(&mut s, "l");
     assert!(s.dialog.is_none());
 }

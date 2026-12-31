@@ -117,48 +117,194 @@ impl Action {
     pub fn named(value: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|a| a.name() == value)
     }
-    /// 팔레트 빠른 실행(`m` + 영문자 1자) 단축키.
-    pub fn palette_hotkey(self) -> Option<char> {
-        use Action::*;
-        Some(match self {
-            Activity => 'a',
-            BulkRename => 'b',
-            CompareDirs => 'c',
-            DiskUsage => 'd',
-            ErrorSearch => 'e',
-            FileDiff => 'f',
-            GitStatus => 'g',
-            History => 'h',
-            InsertName => 'i',
-            GitDiff => 'j',
-            EditKeys => 'k',
-            CycleLayout => 'l',
-            Bookmarks => 'm',
-            NewTab => 'n',
-            OpenAsArchive => 'o',
-            GitPanel => 'p',
-            QuickView => 'q',
-            RecentFiles => 'r',
-            SizeUnit => 's',
-            Trash => 't',
-            RestoreTrash => 'u',
-            ViewLogs => 'v',
-            Checksum => 'w',
-            CreateZip => 'x',
-            CopyPath => 'y',
-            SwitchProfile => 'z',
-            _ => return None,
-        })
-    }
-    /// 팔레트 빠른 실행 단축키 문자(`a`..=`z`)로 액션을 찾는다.
-    pub fn from_palette_hotkey(c: char) -> Option<Self> {
-        let lower = c.to_ascii_lowercase();
-        if !lower.is_ascii_lowercase() {
-            return None;
-        }
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|a| a.palette_hotkey() == Some(lower))
+    /// 팔레트 2단계 빠른 실행(`Esc+m` → 그룹 키 → 명령 키) 그룹 정의.
+    pub fn palette_groups() -> &'static [PaletteGroup] {
+        PALETTE_GROUPS
     }
 }
+
+/// 팔레트 2단계 빠른 실행 메뉴 그룹.
+pub struct PaletteGroup {
+    pub key: char,
+    ko: &'static str,
+    en: &'static str,
+    pub items: &'static [(char, Action)],
+}
+
+impl PaletteGroup {
+    pub const ALL: &'static [Self] = PALETTE_GROUPS;
+
+    pub fn label(&self) -> &'static str {
+        crate::i18n::pick(self.ko, self.en)
+    }
+
+    pub fn find(c: char) -> Option<&'static Self> {
+        let lower = c.to_ascii_lowercase();
+        Self::ALL.iter().find(|g| g.key == lower)
+    }
+
+    pub fn action(&self, c: char) -> Option<Action> {
+        let lower = c.to_ascii_lowercase();
+        self.items
+            .iter()
+            .find(|(k, _)| *k == lower)
+            .map(|(_, a)| *a)
+    }
+}
+
+const PALETTE_GROUPS: &[PaletteGroup] = {
+    use Action::*;
+    &[
+        PaletteGroup {
+            key: 'n',
+            ko: "이동 · 탐색",
+            en: "Navigate",
+            items: &[
+                ('u', CursorUp),
+                ('d', CursorDown),
+                ('p', PageUp),
+                ('n', PageDown),
+                ('h', CursorHome),
+                ('e', CursorEnd),
+                ('o', Enter),
+                ('b', GoParent),
+                ('w', SwitchPanel),
+                ('x', SwapPanels),
+                ('m', MirrorPanel),
+                ('l', DirBack),
+                ('r', DirForward),
+            ],
+        },
+        PaletteGroup {
+            key: 's',
+            ko: "선택 · 검색",
+            en: "Select / Search",
+            items: &[
+                ('t', ToggleMark),
+                ('a', MarkAll),
+                ('u', UnmarkAll),
+                ('i', InvertMarks),
+                ('q', QuickFilter),
+                ('f', Find),
+                ('c', CompletePath),
+                ('n', InsertName),
+            ],
+        },
+        PaletteGroup {
+            key: 'f',
+            ko: "파일 작업",
+            en: "File",
+            items: &[
+                ('v', View),
+                ('e', Edit),
+                ('c', Copy),
+                ('m', Move),
+                ('r', Rename),
+                ('b', BulkRename),
+                ('n', MkDir),
+                ('d', Delete),
+                ('t', Trash),
+                ('u', RestoreTrash),
+                ('z', CreateZip),
+                ('a', CreateTar),
+                ('o', OpenAsArchive),
+                ('k', Checksum),
+            ],
+        },
+        PaletteGroup {
+            key: 'y',
+            ko: "복사 · 경로",
+            en: "Copy / Path",
+            items: &[
+                ('n', CopyName),
+                ('p', CopyPath),
+                ('r', CopyRelative),
+                ('i', InsertName),
+            ],
+        },
+        PaletteGroup {
+            key: 'v',
+            ko: "보기 · 정렬",
+            en: "View / Sort",
+            items: &[
+                ('h', ToggleHidden),
+                ('q', QuickView),
+                ('l', CycleLayout),
+                ('u', SizeUnit),
+                ('n', SortByName),
+                ('s', SortBySize),
+                ('t', SortByTime),
+                ('r', ReverseSort),
+                ('f', Refresh),
+                ('d', DirSize),
+                ('a', AllDirSizes),
+                ('p', GitPanel),
+            ],
+        },
+        PaletteGroup {
+            key: 't',
+            ko: "탭 · 북마크",
+            en: "Tabs / Places",
+            items: &[
+                ('n', NewTab),
+                ('c', CloseTab),
+                ('j', NextTab),
+                ('k', PrevTab),
+                ('d', DuplicateTab),
+                ('r', ReopenTab),
+                ('b', Bookmarks),
+                ('f', RecentFiles),
+            ],
+        },
+        PaletteGroup {
+            key: 'g',
+            ko: "Git · 비교",
+            en: "Git / Diff",
+            items: &[
+                ('s', GitStatus),
+                ('d', GitDiff),
+                ('t', GitStaged),
+                ('l', GitLog),
+                ('a', GitStage),
+                ('u', GitUnstage),
+                ('p', GitPanel),
+                ('c', CompareDirs),
+                ('f', FileDiff),
+            ],
+        },
+        PaletteGroup {
+            key: 'r',
+            ko: "원격 · 도구",
+            en: "Remote / Tools",
+            items: &[
+                ('c', Connect),
+                ('d', Disconnect),
+                ('t', Transfers),
+                ('u', DiskUsage),
+                ('h', History),
+                ('a', Activity),
+                ('e', ErrorSearch),
+                ('v', ViewLogs),
+                ('l', LaunchLsm),
+                ('b', LaunchRdb),
+                ('m', LaunchDcm),
+            ],
+        },
+        PaletteGroup {
+            key: 'o',
+            ko: "셸 · 시스템",
+            en: "Shell / System",
+            items: &[
+                ('s', Subshell),
+                ('p', ShellPeek),
+                ('o', ToggleOutput),
+                ('m', OpenPalette),
+                ('h', Help),
+                ('c', SwitchProfile),
+                ('k', EditKeys),
+                ('r', ReloadConfig),
+                ('q', Quit),
+            ],
+        },
+    ]
+};

@@ -413,8 +413,10 @@ pub struct Menu {
     pub scroll: usize,
     pub query: CmdLine,
     pub selected: usize,
-    /// 팔레트 `m` 접두 단축키 모드(`m` 다음 영문자 1자로 즉시 실행).
+    /// 팔레트 2단계 단축키 모드(`Esc+m` → 그룹 키 → 명령 키).
     pub hotkey_mode: bool,
+    /// 현재 선택된 팔레트 그룹 키(`None`이면 그룹 목록 표시).
+    pub hotkey_group: Option<char>,
 }
 impl Dialog {
     pub fn menu(&self) -> &Menu {
@@ -465,13 +467,13 @@ impl Menu {
     }
     pub fn actions(&self) -> Vec<Action> {
         if self.hotkey_mode {
-            let mut list: Vec<Action> = Action::ALL
-                .iter()
-                .copied()
-                .filter(|a| a.palette_hotkey().is_some())
-                .collect();
-            list.sort_by_key(|a| a.palette_hotkey());
-            return list;
+            if let Some(group) = self
+                .hotkey_group
+                .and_then(crate::action::PaletteGroup::find)
+            {
+                return group.items.iter().map(|(_, a)| *a).collect();
+            }
+            return vec![];
         }
         let q = text::nfc(&self.query.text).to_lowercase();
         if matches!(
@@ -1188,30 +1190,48 @@ impl AppState {
                 return None;
             }
             match k.key {
-                Key::Esc if !help && d.hotkey_mode => {
-                    d.hotkey_mode = false;
-                    d.scroll = 0;
-                    d.selected = 0;
-                }
-                Key::Backspace if !help && d.hotkey_mode => {
-                    d.hotkey_mode = false;
+                Key::Esc | Key::Backspace if !help && d.hotkey_mode => {
+                    if d.hotkey_group.is_some() {
+                        d.hotkey_group = None;
+                    } else {
+                        d.hotkey_mode = false;
+                    }
                     d.scroll = 0;
                     d.selected = 0;
                 }
                 Key::Esc => self.dialog = None,
                 Key::Char(c) if !help && d.hotkey_mode => {
-                    if let Some(action) = Action::from_palette_hotkey(c) {
-                        self.dialog = None;
-                        return self.act(action);
+                    if let Some(group) = d.hotkey_group.and_then(crate::action::PaletteGroup::find)
+                    {
+                        if let Some(action) = group.action(c) {
+                            self.dialog = None;
+                            return self.act(action);
+                        }
+                        d.hotkey_group = None;
+                        d.scroll = 0;
+                        d.selected = 0;
+                    } else if let Some(group) = crate::action::PaletteGroup::find(c) {
+                        d.hotkey_group = Some(group.key);
+                        d.scroll = 0;
+                        d.selected = 0;
+                    } else {
+                        d.hotkey_mode = false;
+                        d.scroll = 0;
+                        d.selected = 0;
                     }
-                    d.hotkey_mode = false;
-                    d.scroll = 0;
-                    d.selected = 0;
                 }
                 Key::Char('m') if !help && d.query.text.is_empty() => {
                     d.hotkey_mode = true;
+                    d.hotkey_group = None;
                     d.scroll = 0;
                     d.selected = 0;
+                }
+                Key::Enter if !help && d.hotkey_mode && d.hotkey_group.is_none() => {
+                    if let Some(group) = crate::action::PaletteGroup::ALL.get(d.selected) {
+                        d.hotkey_group = Some(group.key);
+                        d.scroll = 0;
+                        d.selected = 0;
+                    }
                 }
                 Key::Enter => {
                     let dialog = self.dialog.take().unwrap();
@@ -1226,7 +1246,12 @@ impl AppState {
                     }
                 }
                 Key::Up | Key::Down | Key::PageUp | Key::PageDown => {
-                    d.navigate(k.key, Menu::page_rows(self.rows + 6), d.actions().len())
+                    let count = if !help && d.hotkey_mode && d.hotkey_group.is_none() {
+                        crate::action::PaletteGroup::ALL.len()
+                    } else {
+                        d.actions().len()
+                    };
+                    d.navigate(k.key, Menu::page_rows(self.rows + 6), count)
                 }
                 key if !help => {
                     d.query.edit(key);
